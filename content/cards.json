@@ -1411,5 +1411,48 @@
         "amount": 3
       }
     ]
+  },
+  {
+    "id": "new_card",
+    "name": "Sift",
+    "enabled": true,
+    "rarity": "normal",
+    "art": "slash",
+    "cost": 1,
+    "targeting": "none",
+    "range": 1,
+    "text": "Draw 5 cards and discard 4 cards.",
+    "effects": [
+      {
+        "kind": "draw",
+        "amount": 5
+      },
+      {
+        "kind": "discard",
+        "amount": 4
+      }
+    ]
+  },
+  {
+    "id": "cycle",
+    "name": "Cycle",
+    "enabled": true,
+    "rarity": "normal",
+    "art": "slash",
+    "cost": 1,
+    "targeting": "none",
+    "range": 1,
+    "text": "Draw 2 cards and discard 2 cards at random.",
+    "effects": [
+      {
+        "kind": "draw",
+        "amount": 2
+      },
+      {
+        "kind": "discard",
+        "amount": 2,
+        "random": true
+      }
+    ]
   }
 ]

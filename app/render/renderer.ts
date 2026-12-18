@@ -9,14 +9,23 @@
    folded into the same order by their interpolated depth, so someone
    standing behind a tall outcrop is correctly hidden by it. */
 
-import { tick } from '../game/actions';
-import { entityDef } from '../game/entities/definitions';
-import { type Entity, STATIC_ANIMATIONS } from '../game/entities/types';
-import type { PropDefinition } from '../game/map/props';
-import { auraType } from '../game/auras';
-import type { Cell } from '../game/map/navigation';
-import { floorRows, KIND_OF, type FacePalette, LAYOUT, type TileKind, type TileLetter, VOID, ZONES } from '../game/map/tiles';
-import { type Game, type AuraLayer, isCracked } from '../game/state';
+import { tick } from "../game/actions";
+import { entityDef } from "../game/entities/definitions";
+import { type Entity, STATIC_ANIMATIONS } from "../game/entities/types";
+import type { PropDefinition } from "../game/map/props";
+import { auraType } from "../game/auras";
+import type { Cell } from "../game/map/navigation";
+import {
+  floorRows,
+  KIND_OF,
+  type FacePalette,
+  LAYOUT,
+  type TileKind,
+  type TileLetter,
+  VOID,
+  ZONES,
+} from "../game/map/tiles";
+import { type Game, type AuraLayer, isCracked } from "../game/state";
 import {
   type Camera,
   DESIGN_H,
@@ -40,13 +49,13 @@ import {
   TILE_W,
   unproject,
   type Viewport,
-} from './iso';
-import { BACKDROP_DIM, backdropFor } from './backdrops';
-import { Juice, type Stage } from './juice';
-import { drawBadges, drawMark, MAX_BADGES, plainLook } from './marks';
-import { frameFor, type SourceFrame } from './sprites';
+} from "./iso";
+import { BACKDROP_DIM, backdropFor } from "./backdrops";
+import { Juice, type Stage } from "./juice";
+import { drawBadges, drawMark, MAX_BADGES, plainLook } from "./marks";
+import { frameFor, type SourceFrame } from "./sprites";
 
-export type HighlightKind = 'move' | 'target' | 'path' | 'hover';
+export type HighlightKind = "move" | "target" | "path" | "hover";
 
 interface HighlightStyle {
   fill: string;
@@ -56,10 +65,10 @@ interface HighlightStyle {
 }
 
 const HIGHLIGHT: Record<HighlightKind, HighlightStyle> = {
-  move: { fill: 'rgba(57, 255, 20, 0.1)', stroke: '#39ff14', glow: 9 },
-  target: { fill: 'rgba(224, 122, 95, 0.3)', stroke: '#ff7a58', glow: 6 },
-  path: { fill: 'rgba(240, 232, 170, 0.4)' },
-  hover: { fill: 'rgba(255, 255, 255, 0.18)' },
+  move: { fill: "rgba(57, 255, 20, 0.1)", stroke: "#39ff14", glow: 9 },
+  target: { fill: "rgba(224, 122, 95, 0.3)", stroke: "#ff7a58", glow: 6 },
+  path: { fill: "rgba(240, 232, 170, 0.4)" },
+  hover: { fill: "rgba(255, 255, 255, 0.18)" },
 };
 
 export const cellKey = (row: number, col: number): string => `${row}:${col}`;
@@ -74,25 +83,33 @@ export interface RendererHooks {
    Read once, when the renderer starts; the fallbacks are the same values,
    for a canvas made before the stylesheet has landed. */
 interface HudPalette {
-  ink: string; panel: string; text: string; muted: string;
-  red: string; yellow: string; green: string; blue: string; cyan: string;
+  ink: string;
+  panel: string;
+  text: string;
+  muted: string;
+  red: string;
+  yellow: string;
+  green: string;
+  blue: string;
+  cyan: string;
   font: string;
 }
 
 function readPalette(): HudPalette {
   const css = getComputedStyle(document.documentElement);
-  const read = (name: string, fallback: string) => css.getPropertyValue(name).trim() || fallback;
+  const read = (name: string, fallback: string) =>
+    css.getPropertyValue(name).trim() || fallback;
   return {
-    ink: read('--px-ink', '#0b0b17'),
-    panel: read('--px-panel', '#262b44'),
-    text: read('--px-text', '#f4f4f4'),
-    muted: read('--px-muted', '#8b9bb4'),
-    red: read('--px-red', '#e43b44'),
-    yellow: read('--px-yellow', '#feae34'),
-    green: read('--px-green', '#63c74d'),
-    blue: read('--px-blue', '#0099db'),
-    cyan: read('--px-cyan', '#2ce8f5'),
-    font: read('--px-font', "'Silkscreen', monospace"),
+    ink: read("--px-ink", "#0b0b17"),
+    panel: read("--px-panel", "#262b44"),
+    text: read("--px-text", "#f4f4f4"),
+    muted: read("--px-muted", "#8b9bb4"),
+    red: read("--px-red", "#e43b44"),
+    yellow: read("--px-yellow", "#feae34"),
+    green: read("--px-green", "#63c74d"),
+    blue: read("--px-blue", "#0099db"),
+    cyan: read("--px-cyan", "#2ce8f5"),
+    font: read("--px-font", "'Silkscreen', monospace"),
   };
 }
 
@@ -107,7 +124,8 @@ const FALL_SECONDS = 0.85;
 
 /** Has the player asked their system for less motion? */
 const prefersCalm = (): boolean =>
-  typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  typeof matchMedia === "function" &&
+  matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 export class MapRenderer implements Stage {
   private readonly canvas: HTMLCanvasElement;
@@ -117,7 +135,13 @@ export class MapRenderer implements Stage {
 
   private view: Viewport = { width: DESIGN_W, height: DESIGN_H };
   private camera: Camera = {
-    row: 0, col: 0, panX: 0, panY: 0, focusX: FOCUS_X, focusY: FOCUS_Y, anchorY: 0,
+    row: 0,
+    col: 0,
+    panX: 0,
+    panY: 0,
+    focusX: FOCUS_X,
+    focusY: FOCUS_Y,
+    anchorY: 0,
   };
   /* Set once the player walks: the view slides back onto him, undoing
      whatever the last drag was looking at. */
@@ -157,29 +181,44 @@ export class MapRenderer implements Stage {
   shorten = false;
   /* Health and intent belong on top of the scene, not inside it: drawn in
      the depth pass they get painted over by whoever stands in front. */
-  private overlay: Array<{ sx: number; top: number; feet: number; entity: Entity }> = [];
+  private overlay: Array<{
+    sx: number;
+    top: number;
+    feet: number;
+    entity: Entity;
+  }> = [];
   private readonly palette: HudPalette = readPalette();
   /** Sound and spectacle, from the game's cues. */
   private readonly juice: Juice;
   /** The time of the frame being drawn, in seconds. */
   private clock = 0;
   /** White (and blue, and green) cut-outs of sprite frames, for flashes. */
-  private readonly silhouettes = new WeakMap<object, Map<string, HTMLCanvasElement>>();
+  private readonly silhouettes = new WeakMap<
+    object,
+    Map<string, HTMLCanvasElement>
+  >();
   /** Each kind of creature's main colour, sampled from its picture. */
   private readonly tints = new Map<string, string>();
 
-  constructor(canvas: HTMLCanvasElement, game: Game, hooks: RendererHooks = {}) {
+  constructor(
+    canvas: HTMLCanvasElement,
+    game: Game,
+    hooks: RendererHooks = {},
+  ) {
     this.canvas = canvas;
     this.game = game;
     this.hooks = hooks;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) throw new Error('no 2d context');
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("no 2d context");
     this.ctx = ctx;
     this.juice = new Juice(game, { palette: this.palette, calm: this.calm });
     this.fallsSeen = game.state.cueSeq;
-    for (const item of game.state.cues) if (item.type === 'burst') this.burstStarts.set(item.seq, -Infinity);
+    for (const item of game.state.cues)
+      if (item.type === "burst") this.burstStarts.set(item.seq, -Infinity);
 
-    const self = game.state.entities.find((entity) => entity.id === game.state.playerId)!;
+    const self = game.state.entities.find(
+      (entity) => entity.id === game.state.playerId,
+    )!;
     this.camera.row = self.row;
     this.camera.col = self.col;
     // Half his height, less the nudge that already sits him on the tile.
@@ -187,7 +226,7 @@ export class MapRenderer implements Stage {
     this.camera.anchorY = sprite.footprint.height / 2 - (sprite.offsetY ?? 0);
 
     this.resize();
-    if (typeof ResizeObserver !== 'undefined') {
+    if (typeof ResizeObserver !== "undefined") {
       this.observer = new ResizeObserver(() => this.resize());
       this.observer.observe(canvas);
     }
@@ -239,11 +278,15 @@ export class MapRenderer implements Stage {
     this.canvas.width = Math.round(rect.width * dpr);
     this.canvas.height = Math.round(rect.height * dpr);
 
-    const contain = Math.min(rect.width / DESIGN_W, rect.height / DESIGN_H) * ZOOM;
+    const contain =
+      Math.min(rect.width / DESIGN_W, rect.height / DESIGN_H) * ZOOM;
     this.scale = Math.min(Math.max(contain, MIN_SCALE), MAX_SCALE);
     this.ctx.setTransform(dpr * this.scale, 0, 0, dpr * this.scale, 0, 0);
 
-    this.view = { width: rect.width / this.scale, height: rect.height / this.scale };
+    this.view = {
+      width: rect.width / this.scale,
+      height: rect.height / this.scale,
+    };
     if (!this.looking) this.clampPan();
   }
 
@@ -260,9 +303,13 @@ export class MapRenderer implements Stage {
   /** What an area card being aimed would cover: its tiles, and the ids of
    *  the player's own creatures it would catch. Null when not aiming one. */
   setAim(aim: { cells: Cell[]; friends: string[] } | null): void {
-    this.aim = aim && aim.cells.length
-      ? { cells: new Set(aim.cells.map((cell) => `${cell.row},${cell.col}`)), friends: new Set(aim.friends) }
-      : null;
+    this.aim =
+      aim && aim.cells.length
+        ? {
+            cells: new Set(aim.cells.map((cell) => `${cell.row},${cell.col}`)),
+            friends: new Set(aim.friends),
+          }
+        : null;
   }
 
   pan(dx: number, dy: number): void {
@@ -289,7 +336,8 @@ export class MapRenderer implements Stage {
     // Where he would be drawn with no pan applied.
     const naked: Camera = { ...this.camera, panX: 0, panY: 0 };
     const baseX = projectX(pos.col, pos.row, naked, this.view);
-    const baseY = projectY(pos.col, pos.row, naked, this.view) - this.surfaceOffset(pos);
+    const baseY =
+      projectY(pos.col, pos.row, naked, this.view) - this.surfaceOffset(pos);
 
     /* Bound his whole figure, not the tile under his feet: `baseY` is where
        he stands, and he is drawn upward from there, so bounding the point
@@ -346,13 +394,23 @@ export class MapRenderer implements Stage {
 
     let best: Cell | null = null;
     const span = 6;
-    for (let row = Math.round(flat.row) - span; row <= Math.round(flat.row) + span; row += 1) {
+    for (
+      let row = Math.round(flat.row) - span;
+      row <= Math.round(flat.row) + span;
+      row += 1
+    ) {
       for (let col = 0; col < this.game.world.width; col += 1) {
         const stack = this.shown(row, col);
         if (stack === VOID) continue;
-        const palette = this.paletteFor(row, stack[stack.length - 1] as TileLetter);
+        const palette = this.paletteFor(
+          row,
+          stack[stack.length - 1] as TileLetter,
+        );
         const sx = projectX(col, row, this.camera, this.view);
-        const sy = projectY(col, row, this.camera, this.view) - (stack.length - 1) * this.layerH - this.sink(palette);
+        const sy =
+          projectY(col, row, this.camera, this.view) -
+          (stack.length - 1) * this.layerH -
+          this.sink(palette);
         if (Math.abs(px - sx) / HW + Math.abs(py - sy) / HH > 1) continue;
         if (!best || row + col > best.row + best.col) best = { row, col };
       }
@@ -373,11 +431,16 @@ export class MapRenderer implements Stage {
       // and stops a screen's reach short of the end.
       const { first, last } = floorRows(state.floor);
       const above = Math.ceil((this.view.height * this.camera.focusY) / HH) + 7;
-      const below = Math.ceil((this.view.height * (1 - this.camera.focusY)) / HH) + 5
-        + Math.ceil((LAYOUT.maxStack * LAYER_H) / HH);
+      const below =
+        Math.ceil((this.view.height * (1 - this.camera.focusY)) / HH) +
+        5 +
+        Math.ceil((LAYOUT.maxStack * LAYER_H) / HH);
       const lo = first + above;
       const hi = last - below;
-      this.tour.row = lo > hi ? (first + last) / 2 : Math.min(hi, Math.max(lo, this.tour.row + this.tour.speed * dt));
+      this.tour.row =
+        lo > hi
+          ? (first + last) / 2
+          : Math.min(hi, Math.max(lo, this.tour.row + this.tour.speed * dt));
       this.camera.row = this.tour.row;
       this.camera.col = this.tour.col;
       return;
@@ -385,10 +448,14 @@ export class MapRenderer implements Stage {
 
     // Looking at someone else until he moves, or it is gone.
     if (this.looking) {
-      const other = state.entities.find((entity) => entity.id === this.looking && !entity.dead);
+      const other = state.entities.find(
+        (entity) => entity.id === this.looking && !entity.dead,
+      );
       if (!other || self.motion || self.path.length) this.looking = null;
     }
-    const followed = this.looking ? state.entities.find((entity) => entity.id === this.looking) : undefined;
+    const followed = this.looking
+      ? state.entities.find((entity) => entity.id === this.looking)
+      : undefined;
     if (followed) {
       const target = visualCell(followed);
       // Glide there, but jump if it is far: a long pan across the floor is
@@ -425,7 +492,10 @@ export class MapRenderer implements Stage {
        with him. A lagging camera makes clampPan add pan to keep him on
        screen, and without this that pan outlived the lag: after any jump
        that was not a walk, the view stayed shoved to one side. */
-    const lagging = Math.abs(target.row - this.camera.row) + Math.abs(target.col - this.camera.col) > 0.5;
+    const lagging =
+      Math.abs(target.row - this.camera.row) +
+        Math.abs(target.col - this.camera.col) >
+      0.5;
     if (self.motion || self.path.length || lagging) this.recentring = true;
     this.clampPan();
     if (!this.recentring) return;
@@ -458,7 +528,10 @@ export class MapRenderer implements Stage {
     const zone = ZONES[this.game.state.floor];
     const image = zone && backdropFor(zone.name);
     if (!image) return;
-    const cover = Math.max(view.width / image.width, view.height / image.height);
+    const cover = Math.max(
+      view.width / image.width,
+      view.height / image.height,
+    );
     const w = image.width * cover;
     const h = image.height * cover;
     ctx.drawImage(image, (view.width - w) / 2, (view.height - h) / 2, w, h);
@@ -469,7 +542,7 @@ export class MapRenderer implements Stage {
   }
 
   private paletteFor(row: number, letter: TileLetter): FacePalette {
-    const kind: TileKind = KIND_OF[letter] ?? 'ground';
+    const kind: TileKind = KIND_OF[letter] ?? "ground";
     return this.game.world.zoneAt(row).palette[kind];
   }
 
@@ -513,13 +586,20 @@ export class MapRenderer implements Stage {
         const row = depth - col;
         if (row < firstRow || row > lastRow) continue;
         const fall = this.fallOf(row, col);
-        const stack = fall ? this.asDrawn(world.landAt(row, col)) : this.shown(row, col);
+        const stack = fall
+          ? this.asDrawn(world.landAt(row, col))
+          : this.shown(row, col);
         if (stack === VOID) continue;
 
         const sx = projectX(col, row, this.camera, this.view);
-        const sy = projectY(col, row, this.camera, this.view) + (fall?.drop ?? 0);
+        const sy =
+          projectY(col, row, this.camera, this.view) + (fall?.drop ?? 0);
         if (sx < -TILE_W || sx > view.width + TILE_W) continue;
-        if (sy < -TILE_H - LAYOUT.maxStack * LAYER_H || sy > view.height + TILE_H + LAYER_H) continue;
+        if (
+          sy < -TILE_H - LAYOUT.maxStack * LAYER_H ||
+          sy > view.height + TILE_H + LAYER_H
+        )
+          continue;
 
         if (fall) ctx.globalAlpha = fall.alpha;
         this.drawStack(sx, sy, stack, row, col, now, !!fall);
@@ -543,10 +623,16 @@ export class MapRenderer implements Stage {
     for (const { sx, top, entity } of this.overlay) {
       if (this.tour) break;
       this.drawHealthBar(sx, top, entity);
-      if (entity.faction === 'player') continue;
+      if (entity.faction === "player") continue;
       // What it will do, just above its health bar. What it carries is in
       // its tooltip, not on the map: less over whoever stands behind it.
-      if (entity.intent) this.drawIntent(sx, top - 11, entity.intent.label, entity.faction === 'ally');
+      if (entity.intent)
+        this.drawIntent(
+          sx,
+          top - 11,
+          entity.intent.label,
+          entity.faction === "ally",
+        );
     }
     // Numbers over everything, even the bars.
     this.juice.drawText(ctx, this.clock, this);
@@ -559,19 +645,28 @@ export class MapRenderer implements Stage {
   private takeFalls(): void {
     const { cues, cueSeq } = this.game.state;
     for (const item of cues) {
-      if (item.type === 'collapse' && item.seq > this.fallsSeen) this.falls.push({ from: item.from, to: item.to, start: this.clock });
+      if (item.type === "collapse" && item.seq > this.fallsSeen)
+        this.falls.push({ from: item.from, to: item.to, start: this.clock });
     }
     this.fallsSeen = cueSeq;
-    this.falls = this.falls.filter((fall) => this.clock - fall.start < FALL_STAGGER + FALL_SECONDS);
+    this.falls = this.falls.filter(
+      (fall) => this.clock - fall.start < FALL_STAGGER + FALL_SECONDS,
+    );
   }
 
   /** How far down a tile of a falling row has got, and how faint it is —
    *  or null for a row that is not falling. With less motion asked for, it
    *  fades where it stands. */
-  private fallOf(row: number, col: number): { drop: number; alpha: number } | null {
+  private fallOf(
+    row: number,
+    col: number,
+  ): { drop: number; alpha: number } | null {
     const fall = this.falls.find((item) => row >= item.from && row <= item.to);
     if (!fall) return null;
-    const t = Math.max(0, this.clock - fall.start - hash(row, col, 900) * FALL_STAGGER);
+    const t = Math.max(
+      0,
+      this.clock - fall.start - hash(row, col, 900) * FALL_STAGGER,
+    );
     return {
       drop: this.calm ? 0 : 0.5 * FALL_PULL * t * t,
       alpha: Math.max(0, 1 - (t / FALL_SECONDS) ** 2),
@@ -586,12 +681,16 @@ export class MapRenderer implements Stage {
     ctx.save();
     diamondPath(ctx, sx, ty);
     ctx.clip();
-    ctx.fillStyle = 'rgba(11, 11, 23, 0.14)';
+    ctx.fillStyle = "rgba(11, 11, 23, 0.14)";
     ctx.fill();
 
     // In the tile's own axes, -1 to 1 from corner to corner of each side.
-    const at = (a: number, b: number): [number, number] => [sx + (a - b) * HW * 0.5, ty + (a + b) * HH * 0.5];
-    const jitter = (salt: number, by: number) => (hash(row, col, salt) - 0.5) * 2 * by;
+    const at = (a: number, b: number): [number, number] => [
+      sx + (a - b) * HW * 0.5,
+      ty + (a + b) * HH * 0.5,
+    ];
+    const jitter = (salt: number, by: number) =>
+      (hash(row, col, salt) - 0.5) * 2 * by;
     const heart: [number, number] = [jitter(910, 0.3), jitter(911, 0.3)];
     const lines: Array<Array<[number, number]>> = [];
     const branches = 5;
@@ -601,32 +700,54 @@ export class MapRenderer implements Stage {
       for (let step = 1; step <= 4; step += 1) {
         const out = step * 0.38;
         const bend = angle + jitter(930 + i * 7 + step, 0.5);
-        line.push(at(heart[0] + Math.cos(bend) * out, heart[1] + Math.sin(bend) * out));
+        line.push(
+          at(heart[0] + Math.cos(bend) * out, heart[1] + Math.sin(bend) * out),
+        );
       }
       lines.push(line);
     }
     const trace = (dy: number) => {
       ctx.beginPath();
-      for (const line of lines) line.forEach(([x, y], i) => (i ? ctx.lineTo(x, y + dy) : ctx.moveTo(x, y + dy)));
+      for (const line of lines)
+        line.forEach(([x, y], i) =>
+          i ? ctx.lineTo(x, y + dy) : ctx.moveTo(x, y + dy),
+        );
       ctx.stroke();
     };
-    ctx.lineJoin = 'miter';
+    ctx.lineJoin = "miter";
     // A faint lit lip under a dark split, so it reads on light ground and
     // dark: two pixels wide on screen, whatever the map is scaled to.
     const px = 1 / this.scale;
     ctx.lineWidth = 2 * px;
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.2)';
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.1)";
     trace(px);
-    ctx.strokeStyle = 'rgba(11, 11, 23, 0.5)';
+    ctx.strokeStyle = "rgba(11, 11, 23, 0.4)";
     trace(0);
     ctx.restore();
   }
 
-  private drawStack(sx: number, sy: number, stack: string, row: number, col: number, now: number, falling = false): void {
+  private drawStack(
+    sx: number,
+    sy: number,
+    stack: string,
+    row: number,
+    col: number,
+    now: number,
+    falling = false,
+  ): void {
     for (let layer = 0; layer < stack.length; layer += 1) {
       const letter = stack[layer] as TileLetter;
       const isTop = layer === stack.length - 1;
-      this.drawBlock(sx, sy - layer * this.layerH, this.paletteFor(row, letter), letter, isTop, row, col, now);
+      this.drawBlock(
+        sx,
+        sy - layer * this.layerH,
+        this.paletteFor(row, letter),
+        letter,
+        isTop,
+        row,
+        col,
+        now,
+      );
     }
 
     const ctx = this.ctx;
@@ -634,7 +755,8 @@ export class MapRenderer implements Stage {
     const ty = sy - (stack.length - 1) * this.layerH - this.sink(top);
 
     const highlight = this.highlights.get(cellKey(row, col));
-    const hovered = this.hover && this.hover.row === row && this.hover.col === col;
+    const hovered =
+      this.hover && this.hover.row === row && this.hover.col === col;
 
     /* In layers, from the ground up: the grid highlights (movement,
        targets, the path) belong to the tile's surface, so they go down
@@ -642,10 +764,11 @@ export class MapRenderer implements Stage {
        standing on the ground; then the area-aim preview; and the hover
        outline last, so the pointer's own feedback is never covered. */
 
-    if (falling || isCracked(this.game.state, row)) this.drawCracks(sx, ty, row, col);
+    if (falling || isCracked(this.game.state, row))
+      this.drawCracks(sx, ty, row, col);
 
     if (highlight || hovered) {
-      const style = HIGHLIGHT[highlight ?? 'hover'];
+      const style = HIGHLIGHT[highlight ?? "hover"];
       diamondPath(ctx, sx, ty);
       ctx.fillStyle = style.fill;
       ctx.fill();
@@ -665,15 +788,18 @@ export class MapRenderer implements Stage {
     }
 
     // A shop's mark is how the rules know it; the building is what shows.
-    const marks = this.game.state.auras[`${row},${col}`]?.filter((mark) => !mark.shop);
+    const marks = this.game.state.auras[`${row},${col}`]?.filter(
+      (mark) => !mark.shop,
+    );
     if (marks?.length) this.drawMarks(sx, ty, marks, row, col, now);
-    if (marks?.some((mark) => mark.portal)) this.drawPortal(sx, ty, row, col, now);
+    if (marks?.some((mark) => mark.portal))
+      this.drawPortal(sx, ty, row, col, now);
 
     // The area an area card would cover, where it is being aimed.
     if (this.aim?.cells.has(`${row},${col}`)) {
       ctx.save();
       diamondPath(ctx, sx, ty);
-      ctx.fillStyle = 'rgba(254, 174, 52, 0.28)';
+      ctx.fillStyle = "rgba(254, 174, 52, 0.28)";
       ctx.fill();
       ctx.setLineDash([4, 3]);
       ctx.strokeStyle = this.palette.yellow;
@@ -683,13 +809,15 @@ export class MapRenderer implements Stage {
     }
 
     if (hovered) {
-      ctx.strokeStyle = 'rgba(246, 236, 170, 0.85)';
+      ctx.strokeStyle = "rgba(246, 236, 170, 0.85)";
       ctx.lineWidth = 2;
       diamondPath(ctx, sx, ty);
       ctx.stroke();
     }
 
-    const prop = falling ? this.game.world.propOn(row, col) : this.game.world.propAt(row, col);
+    const prop = falling
+      ? this.game.world.propOn(row, col)
+      : this.game.world.propAt(row, col);
     if (prop) this.drawProp(sx, ty, prop);
   }
 
@@ -700,16 +828,25 @@ export class MapRenderer implements Stage {
      and is hidden by what stands in front, with nothing else needed. */
   private drawProp(sx: number, ty: number, prop: PropDefinition): void {
     const style = prop.sprite;
-    if (style.kind !== 'sheet') return;
+    if (style.kind !== "sheet") return;
     const frame = frameFor(style, STATIC_ANIMATIONS, STATIC_ANIMATIONS.idle, 0);
     if (!frame) return;
-    const fit = Math.min(style.footprint.width / frame.sw, style.footprint.height / frame.sh);
+    const fit = Math.min(
+      style.footprint.width / frame.sw,
+      style.footprint.height / frame.sh,
+    );
     const width = frame.sw * fit;
     const height = frame.sh * fit;
     this.ctx.drawImage(
       frame.image,
-      frame.sx, frame.sy, frame.sw, frame.sh,
-      sx - width / 2, ty + (style.offsetY ?? 0) - height * frame.bottom, width, height,
+      frame.sx,
+      frame.sy,
+      frame.sw,
+      frame.sh,
+      sx - width / 2,
+      ty + (style.offsetY ?? 0) - height * frame.bottom,
+      width,
+      height,
     );
   }
 
@@ -718,11 +855,20 @@ export class MapRenderer implements Stage {
      same tile stand round it as small badges of their own shapes and
      colours, so several marks never blur into one — and past a handful a
      count says how many. The tooltip lists them all. */
-  private drawMarks(sx: number, ty: number, marks: readonly AuraLayer[], row: number, col: number, now: number): void {
+  private drawMarks(
+    sx: number,
+    ty: number,
+    marks: readonly AuraLayer[],
+    row: number,
+    col: number,
+    now: number,
+  ): void {
     const ctx = this.ctx;
     const t = now / 1000;
     const at = { x: sx, y: ty, row, col };
-    const looks = marks.map((mark) => auraType(mark.type)?.look ?? plainLook(mark.colour));
+    const looks = marks.map(
+      (mark) => auraType(mark.type)?.look ?? plainLook(mark.colour),
+    );
     drawMark(ctx, looks.at(-1)!, at, t, this.palette.ink);
     drawBadges(ctx, looks.slice(0, -1), at, t, this.palette.ink);
 
@@ -735,18 +881,24 @@ export class MapRenderer implements Stage {
       ctx.fillStyle = ink;
       ctx.fillRect(Math.round(sx - w / 2), Math.round(y - 6), w, 11);
       ctx.fillStyle = text;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
       ctx.fillText(label, sx, y);
-      ctx.textAlign = 'start';
-      ctx.textBaseline = 'alphabetic';
+      ctx.textAlign = "start";
+      ctx.textBaseline = "alphabetic";
     }
   }
 
   /* A portal is more than a mark: a column of light standing on it, two
      rings turning opposite ways at its foot, and sparks climbing the
      column — so the way down reads from across the floor. */
-  private drawPortal(sx: number, ty: number, row: number, col: number, now: number): void {
+  private drawPortal(
+    sx: number,
+    ty: number,
+    row: number,
+    col: number,
+    now: number,
+  ): void {
     const ctx = this.ctx;
     const t = now / 1000;
     const pulse = 0.75 + 0.25 * Math.sin(t * 3);
@@ -757,7 +909,7 @@ export class MapRenderer implements Stage {
     const beam = ctx.createLinearGradient(0, ty, 0, ty - tall);
     beam.addColorStop(0, `rgba(255, 255, 255, ${0.42 * pulse})`);
     beam.addColorStop(0.6, `rgba(190, 250, 255, ${0.14 * pulse})`);
-    beam.addColorStop(1, 'rgba(190, 250, 255, 0)');
+    beam.addColorStop(1, "rgba(190, 250, 255, 0)");
     ctx.fillStyle = beam;
     ctx.beginPath();
     ctx.moveTo(sx - wide / 2, ty);
@@ -769,7 +921,7 @@ export class MapRenderer implements Stage {
 
     ctx.lineWidth = 2;
     ctx.setLineDash([6, 5]);
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.85)";
     ctx.lineDashOffset = -t * 30;
     markCircle(ctx, sx, ty, 0.85);
     ctx.stroke();
@@ -784,7 +936,7 @@ export class MapRenderer implements Stage {
       const age = (t * speed + hash(row, col, i + 540)) % 1;
       const x = sx + (hash(row, col, i + 580) - 0.5) * wide * 0.8;
       ctx.globalAlpha = 1 - age;
-      ctx.fillStyle = i % 3 ? '#ffffff' : this.palette.cyan;
+      ctx.fillStyle = i % 3 ? "#ffffff" : this.palette.cyan;
       ctx.fillRect(Math.round(x) - 2, Math.round(ty - age * tall) - 2, 4, 4);
     }
     ctx.restore();
@@ -796,9 +948,10 @@ export class MapRenderer implements Stage {
   private drawBursts(now: number): void {
     const DURATION = 650;
     const ctx = this.ctx;
-    const bursts = this.game.state.cues.filter((item) => item.type === 'burst');
+    const bursts = this.game.state.cues.filter((item) => item.type === "burst");
     for (const burst of bursts) {
-      if (!this.burstStarts.has(burst.seq)) this.burstStarts.set(burst.seq, now);
+      if (!this.burstStarts.has(burst.seq))
+        this.burstStarts.set(burst.seq, now);
       const age = (now - this.burstStarts.get(burst.seq)!) / DURATION;
       if (age < 0 || age >= 1) continue;
       const fade = 1 - age;
@@ -819,7 +972,8 @@ export class MapRenderer implements Stage {
       if (!burst.cells.length) continue;
       cx /= burst.cells.length;
       cy /= burst.cells.length;
-      const reach = (Math.sqrt(burst.cells.length) * 0.6 + 0.5) * HW * (0.4 + age * 0.9);
+      const reach =
+        (Math.sqrt(burst.cells.length) * 0.6 + 0.5) * HW * (0.4 + age * 0.9);
       ctx.save();
       ctx.globalAlpha = fade;
       ctx.strokeStyle = burst.colour;
@@ -831,7 +985,8 @@ export class MapRenderer implements Stage {
     }
     // Forget bursts the game has already dropped.
     const live = new Set(bursts.map((burst) => burst.seq));
-    for (const id of this.burstStarts.keys()) if (!live.has(id)) this.burstStarts.delete(id);
+    for (const id of this.burstStarts.keys())
+      if (!live.has(id)) this.burstStarts.delete(id);
   }
 
   /** A stack as drawn this frame: its surface alone while F is held, so
@@ -858,9 +1013,10 @@ export class MapRenderer implements Stage {
   private easeLayers(dt: number): void {
     const target = this.shorten && !this.flatten ? SHORT_LAYER_H : LAYER_H;
     const step = LAYER_EASE * dt;
-    this.layerNow = target < this.layerNow
-      ? Math.max(target, this.layerNow - step)
-      : Math.min(target, this.layerNow + step);
+    this.layerNow =
+      target < this.layerNow
+        ? Math.max(target, this.layerNow - step)
+        : Math.min(target, this.layerNow + step);
   }
 
   /** How far a surface sinks (water), squashed along with the layers. */
@@ -872,10 +1028,16 @@ export class MapRenderer implements Stage {
   private tileTop(cell: Cell): { x: number; y: number } | null {
     const stack = this.shown(cell.row, cell.col);
     if (stack === VOID) return null;
-    const palette = this.paletteFor(cell.row, stack[stack.length - 1] as TileLetter);
+    const palette = this.paletteFor(
+      cell.row,
+      stack[stack.length - 1] as TileLetter,
+    );
     return {
       x: projectX(cell.col, cell.row, this.camera, this.view),
-      y: projectY(cell.col, cell.row, this.camera, this.view) - (stack.length - 1) * this.layerH - this.sink(palette),
+      y:
+        projectY(cell.col, cell.row, this.camera, this.view) -
+        (stack.length - 1) * this.layerH -
+        this.sink(palette),
     };
   }
 
@@ -905,7 +1067,7 @@ export class MapRenderer implements Stage {
     ctx.lineTo(sx - HW, base);
     ctx.closePath();
     ctx.fill();
-    ctx.strokeStyle = 'rgba(24, 48, 36, 0.14)';
+    ctx.strokeStyle = "rgba(24, 48, 36, 0.14)";
     ctx.lineWidth = 1;
     ctx.stroke();
 
@@ -930,13 +1092,13 @@ export class MapRenderer implements Stage {
     this.drawTexture(palette.texture, sx, ty, row, col, now);
     ctx.restore();
 
-    ctx.strokeStyle = 'rgba(24, 48, 36, 0.18)';
+    ctx.strokeStyle = "rgba(24, 48, 36, 0.18)";
     diamondPath(ctx, sx, ty);
     ctx.stroke();
   }
 
   private drawTexture(
-    texture: FacePalette['texture'],
+    texture: FacePalette["texture"],
     sx: number,
     sy: number,
     row: number,
@@ -945,8 +1107,8 @@ export class MapRenderer implements Stage {
   ): void {
     const ctx = this.ctx;
     switch (texture) {
-      case 'blades':
-        ctx.strokeStyle = 'rgba(46, 82, 44, 0.35)';
+      case "blades":
+        ctx.strokeStyle = "rgba(46, 82, 44, 0.35)";
         ctx.lineWidth = 2;
         ctx.beginPath();
         for (let i = 0; i < 6; i += 1) {
@@ -959,27 +1121,35 @@ export class MapRenderer implements Stage {
         }
         ctx.stroke();
         break;
-      case 'speckle':
-        ctx.fillStyle = 'rgba(104, 66, 38, 0.42)';
+      case "speckle":
+        ctx.fillStyle = "rgba(104, 66, 38, 0.42)";
         for (let i = 0; i < 10; i += 1) {
           const a = hash(row, col, i) * 2 - 1;
           const b = hash(row, col, i + 70) * 2 - 1;
-          ctx.fillRect(sx + (a - b) * HW * 0.44, sy + (a + b) * HH * 0.44, 2, 2);
+          ctx.fillRect(
+            sx + (a - b) * HW * 0.44,
+            sy + (a + b) * HH * 0.44,
+            2,
+            2,
+          );
         }
         break;
-      case 'ripple':
-        ctx.strokeStyle = 'rgba(224, 248, 244, 0.3)';
+      case "ripple":
+        ctx.strokeStyle = "rgba(224, 248, 244, 0.3)";
         ctx.lineWidth = 2;
         ctx.beginPath();
         for (let i = 0; i < 3; i += 1) {
-          const y = sy + Math.sin(now * 0.0014 + (row + col) * 0.7 + i * 2.1) * HH * 0.28 + (i - 1) * 7;
+          const y =
+            sy +
+            Math.sin(now * 0.0014 + (row + col) * 0.7 + i * 2.1) * HH * 0.28 +
+            (i - 1) * 7;
           ctx.moveTo(sx - HW * 0.3, y);
           ctx.lineTo(sx + HW * 0.3, y);
         }
         ctx.stroke();
         break;
-      case 'grain':
-        ctx.strokeStyle = 'rgba(30, 34, 36, 0.28)';
+      case "grain":
+        ctx.strokeStyle = "rgba(30, 34, 36, 0.28)";
         ctx.lineWidth = 1;
         ctx.beginPath();
         for (let i = 0; i < 4; i += 1) {
@@ -989,7 +1159,7 @@ export class MapRenderer implements Stage {
         }
         ctx.stroke();
         break;
-      case 'none':
+      case "none":
         break;
     }
   }
@@ -1007,14 +1177,17 @@ export class MapRenderer implements Stage {
     if (!fall && !this.game.world.contains(entity.row)) return;
 
     const sx = projectX(pos.col, pos.row, this.camera, this.view);
-    const sy = projectY(pos.col, pos.row, this.camera, this.view) - this.surfaceOffset(pos) + (fall?.drop ?? 0);
+    const sy =
+      projectY(pos.col, pos.row, this.camera, this.view) -
+      this.surfaceOffset(pos) +
+      (fall?.drop ?? 0);
 
     if (sx < -TILE_W * 2 || sx > this.view.width + TILE_W * 2) return;
     if (sy < -TILE_H * 6 || sy > this.view.height + TILE_H * 4) return;
 
     // Shadow first, so the character is planted on the tile rather than
     // floating above it — and so an unloaded sheet still shows occupancy.
-    ctx.fillStyle = 'rgba(16, 30, 24, 0.3)';
+    ctx.fillStyle = "rgba(16, 30, 24, 0.3)";
     ctx.beginPath();
     ctx.ellipse(sx, sy, HW * 0.34, HH * 0.34, 0, 0, Math.PI * 2);
     ctx.fill();
@@ -1036,10 +1209,11 @@ export class MapRenderer implements Stage {
       ctx.restore();
     }
 
-    if (entity.faction === 'ally' || entity.summonedBy) {
+    if (entity.faction === "ally" || entity.summonedBy) {
       const t = performance.now();
       ctx.save();
-      ctx.strokeStyle = entity.faction === 'enemy' ? this.palette.red : this.palette.cyan;
+      ctx.strokeStyle =
+        entity.faction === "enemy" ? this.palette.red : this.palette.cyan;
       ctx.globalAlpha = 0.75 + 0.2 * Math.sin(t / 300);
       ctx.lineWidth = 2;
       if (entity.summonedBy) {
@@ -1060,7 +1234,10 @@ export class MapRenderer implements Stage {
     // cell, so the bottom edge of the measured content is where it rests.
     const move = this.motionOf(entity, clip, pos);
 
-    const fit = Math.min(style.footprint.width / frame.sw, style.footprint.height / frame.sh);
+    const fit = Math.min(
+      style.footprint.width / frame.sw,
+      style.footprint.height / frame.sh,
+    );
     const width = frame.sw * fit;
     const height = frame.sh * fit * move.squash;
 
@@ -1076,15 +1253,31 @@ export class MapRenderer implements Stage {
     // character on the tile however much empty space the sheet leaves.
     ctx.drawImage(
       frame.image,
-      frame.sx, frame.sy, frame.sw, frame.sh,
-      -width / 2, -height * frame.bottom, width, height,
+      frame.sx,
+      frame.sy,
+      frame.sw,
+      frame.sh,
+      -width / 2,
+      -height * frame.bottom,
+      width,
+      height,
     );
     // Struck, healed, braced: the whole figure lights up for an instant.
     const flash = this.juice.flashOf(entity.id, this.clock);
     const cutout = flash && this.silhouette(frame, flash.colour);
     if (flash && cutout) {
       ctx.globalAlpha = move.alpha * flash.strength;
-      ctx.drawImage(cutout, 0, 0, cutout.width, cutout.height, -width / 2, -height * frame.bottom, width, height);
+      ctx.drawImage(
+        cutout,
+        0,
+        0,
+        cutout.width,
+        cutout.height,
+        -width / 2,
+        -height * frame.bottom,
+        width,
+        height,
+      );
     }
     ctx.restore();
 
@@ -1104,38 +1297,46 @@ export class MapRenderer implements Stage {
     entity: Entity,
     clip: { frames: number; fps: number },
     pos: { row: number; col: number },
-  ): { bob: number; lunge: number; tilt: number; alpha: number; squash: number } {
+  ): {
+    bob: number;
+    lunge: number;
+    tilt: number;
+    alpha: number;
+    squash: number;
+  } {
     const still = { bob: 0, lunge: 0, tilt: 0, alpha: 1, squash: 1 };
     if (clip.frames > 1) return still;
 
     const now = performance.now() / 1000;
     // Offset by position so a crowd does not breathe in unison.
     const offset = pos.row * 0.7 + pos.col * 1.3;
-    const progress = entity.anim.done ? 1 : Math.min(1, entity.anim.elapsed * clip.fps);
+    const progress = entity.anim.done
+      ? 1
+      : Math.min(1, entity.anim.elapsed * clip.fps);
 
     switch (entity.anim.state) {
-      case 'idle':
+      case "idle":
         return { ...still, bob: Math.sin(now * 2.2 + offset) * 1.6 };
-      case 'walk':
+      case "walk":
         return {
           ...still,
           bob: -Math.abs(Math.sin(now * 9 + offset)) * 4,
           tilt: Math.sin(now * 9 + offset) * 0.05,
         };
-      case 'attack':
-      case 'ranged':
+      case "attack":
+      case "ranged":
         return {
           ...still,
           lunge: Math.sin(progress * Math.PI) * 12,
           bob: -Math.sin(progress * Math.PI) * 4,
         };
-      case 'hurt':
+      case "hurt":
         return {
           ...still,
           lunge: -Math.sin(progress * Math.PI * 3) * 6,
           alpha: 0.5 + 0.5 * Math.abs(Math.cos(progress * Math.PI * 3)),
         };
-      case 'die':
+      case "die":
         return {
           bob: progress * 6,
           lunge: 0,
@@ -1152,7 +1353,8 @@ export class MapRenderer implements Stage {
    *  the part-way height of a character stepping between two levels. */
   private surfaceOffset(pos: { row: number; col: number }): number {
     // The land as generated: someone falling with it is still standing on it.
-    const heightAt = (row: number, col: number) => this.game.world.landAt(row, col).length;
+    const heightAt = (row: number, col: number) =>
+      this.game.world.landAt(row, col).length;
     const a = { row: Math.floor(pos.row), col: Math.floor(pos.col) };
     const b = { row: Math.ceil(pos.row), col: Math.ceil(pos.col) };
     // As drawn: laid flat, every surface is the ground's.
@@ -1177,11 +1379,21 @@ export class MapRenderer implements Stage {
     ctx.fillStyle = ink;
     ctx.fillRect(x - 1, y - 1, w + 2, tall + 2);
     // The player's side is green, the enemy red.
-    ctx.fillStyle = entity.faction === 'enemy' ? red : green;
-    ctx.fillRect(x, y, Math.round(w * Math.max(0, entity.hp / entity.maxHp)), h);
+    ctx.fillStyle = entity.faction === "enemy" ? red : green;
+    ctx.fillRect(
+      x,
+      y,
+      Math.round(w * Math.max(0, entity.hp / entity.maxHp)),
+      h,
+    );
     if (entity.block > 0) {
       ctx.fillStyle = blue;
-      ctx.fillRect(x, y + h, Math.round(w * Math.min(1, entity.block / entity.maxHp)), 2);
+      ctx.fillRect(
+        x,
+        y + h,
+        Math.round(w * Math.min(1, entity.block / entity.maxHp)),
+        2,
+      );
     }
     // Thorns: a row of little spikes along the top of the bar, so a
     // creature that strikes back is seen before it is hit.
@@ -1220,7 +1432,9 @@ export class MapRenderer implements Stage {
   feet(cell: Cell): { x: number; y: number } {
     return {
       x: projectX(cell.col, cell.row, this.camera, this.view),
-      y: projectY(cell.col, cell.row, this.camera, this.view) - this.surfaceOffset(cell),
+      y:
+        projectY(cell.col, cell.row, this.camera, this.view) -
+        this.surfaceOffset(cell),
     };
   }
 
@@ -1229,14 +1443,18 @@ export class MapRenderer implements Stage {
   heightOf(entityId: string): number {
     const drawn = this.overlay.find((item) => item.entity.id === entityId);
     if (drawn) return drawn.feet - drawn.top;
-    const entity = this.game.state.entities.find((item) => item.id === entityId);
+    const entity = this.game.state.entities.find(
+      (item) => item.id === entityId,
+    );
     return entity ? entityDef(entity.defId).sprite.footprint.height * 0.85 : 70;
   }
 
   /* The colour its shards should be: the average of the solid pixels of
      its picture, sampled small, once per kind of creature. */
   colourOf(entityId: string): string | null {
-    const entity = this.game.state.entities.find((item) => item.id === entityId);
+    const entity = this.game.state.entities.find(
+      (item) => item.id === entityId,
+    );
     if (!entity) return null;
     const known = this.tints.get(entity.defId);
     if (known) return known;
@@ -1244,12 +1462,22 @@ export class MapRenderer implements Stage {
     const frame = frameFor(def.sprite, def.animations, def.animations.idle, 0);
     if (!frame) return null;
     const size = 16;
-    const probe = document.createElement('canvas');
+    const probe = document.createElement("canvas");
     probe.width = size;
     probe.height = size;
-    const c = probe.getContext('2d', { willReadFrequently: true });
+    const c = probe.getContext("2d", { willReadFrequently: true });
     if (!c) return null;
-    c.drawImage(frame.image, frame.sx, frame.sy, frame.sw, frame.sh, 0, 0, size, size);
+    c.drawImage(
+      frame.image,
+      frame.sx,
+      frame.sy,
+      frame.sw,
+      frame.sh,
+      0,
+      0,
+      size,
+      size,
+    );
     let data: Uint8ClampedArray;
     try {
       data = c.getImageData(0, 0, size, size).data;
@@ -1275,7 +1503,10 @@ export class MapRenderer implements Stage {
 
   /** A frame cut out in one flat colour, to lay over the sprite as a flash.
    *  Kept small: a flash is gone in a tenth of a second. */
-  private silhouette(frame: SourceFrame, colour: string): HTMLCanvasElement | null {
+  private silhouette(
+    frame: SourceFrame,
+    colour: string,
+  ): HTMLCanvasElement | null {
     let cutouts = this.silhouettes.get(frame.image as object);
     if (!cutouts) {
       cutouts = new Map();
@@ -1285,13 +1516,23 @@ export class MapRenderer implements Stage {
     const known = cutouts.get(key);
     if (known) return known;
     const shrink = Math.min(1, 192 / Math.max(frame.sw, frame.sh));
-    const canvas = document.createElement('canvas');
+    const canvas = document.createElement("canvas");
     canvas.width = Math.max(1, Math.round(frame.sw * shrink));
     canvas.height = Math.max(1, Math.round(frame.sh * shrink));
-    const c = canvas.getContext('2d');
+    const c = canvas.getContext("2d");
     if (!c) return null;
-    c.drawImage(frame.image, frame.sx, frame.sy, frame.sw, frame.sh, 0, 0, canvas.width, canvas.height);
-    c.globalCompositeOperation = 'source-in';
+    c.drawImage(
+      frame.image,
+      frame.sx,
+      frame.sy,
+      frame.sw,
+      frame.sh,
+      0,
+      0,
+      canvas.width,
+      canvas.height,
+    );
+    c.globalCompositeOperation = "source-in";
     c.fillStyle = colour;
     c.fillRect(0, 0, canvas.width, canvas.height);
     cutouts.set(key, canvas);
@@ -1303,11 +1544,20 @@ export class MapRenderer implements Stage {
   tileTopOf(cell: Cell): { x: number; y: number } | null {
     const stack = this.shown(cell.row, cell.col);
     if (stack === VOID) return null;
-    const palette = this.paletteFor(cell.row, stack[stack.length - 1] as TileLetter);
+    const palette = this.paletteFor(
+      cell.row,
+      stack[stack.length - 1] as TileLetter,
+    );
     const sx = projectX(cell.col, cell.row, this.camera, this.view);
-    const sy = projectY(cell.col, cell.row, this.camera, this.view) - (stack.length - 1) * this.layerH - this.sink(palette);
+    const sy =
+      projectY(cell.col, cell.row, this.camera, this.view) -
+      (stack.length - 1) * this.layerH -
+      this.sink(palette);
     const rect = this.canvas.getBoundingClientRect();
-    return { x: rect.left + sx * this.scale, y: rect.top + (sy - HH) * this.scale };
+    return {
+      x: rect.left + sx * this.scale,
+      y: rect.top + (sy - HH) * this.scale,
+    };
   }
 
   /** Screen position of the point a character's health bar hangs from, in
@@ -1322,7 +1572,12 @@ export class MapRenderer implements Stage {
     };
   }
 
-  private drawIntent(sx: number, sy: number, label: string, ally = false): void {
+  private drawIntent(
+    sx: number,
+    sy: number,
+    label: string,
+    ally = false,
+  ): void {
     const ctx = this.ctx;
     const { panel, text, font } = this.palette;
     // An ally's chip is edged in the player's colour instead of black.
@@ -1338,11 +1593,11 @@ export class MapRenderer implements Stage {
     ctx.fillStyle = panel;
     ctx.fillRect(x, y, width, 14);
     ctx.fillStyle = text;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
     ctx.fillText(upper, x + width / 2, y + 7);
-    ctx.textAlign = 'start';
-    ctx.textBaseline = 'alphabetic';
+    ctx.textAlign = "start";
+    ctx.textBaseline = "alphabetic";
   }
 }
 
@@ -1350,7 +1605,12 @@ export class MapRenderer implements Stage {
 /** A circle lying flat on the ground, which the projection turns into an
  *  ellipse half as tall as it is wide — the tile's own proportions. At
  *  scale 1 it passes through the tile's corners; 0.7 sits inside it. */
-function markCircle(ctx: CanvasRenderingContext2D, sx: number, sy: number, scale: number): void {
+function markCircle(
+  ctx: CanvasRenderingContext2D,
+  sx: number,
+  sy: number,
+  scale: number,
+): void {
   ctx.beginPath();
   ctx.ellipse(sx, sy, HW * scale, HH * scale, 0, 0, Math.PI * 2);
 }
