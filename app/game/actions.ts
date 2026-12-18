@@ -1424,7 +1424,7 @@ function resolveEffect(game: Game, effect: Effect, play: Play): void {
 
 /** How many rows from the end of a floor the player can come before its
  *  guardian wakes and leaves its post. */
-export const GUARDIAN_WAKE_ROWS = 5;
+export const GUARDIAN_WAKE_ROWS = 9;
 
 /** Is this a floor's guardian that has not woken yet? */
 const asleep = (state: GameState, entity: Entity): boolean =>
@@ -1873,9 +1873,9 @@ function descend(game: Game): void {
 /* ------------------------------ collapse -------------------------------- */
 
 /* The floor collapses behind the player, so standing still is not a plan: a
-   safe corner to cycle the deck in does not stay one. After a few turns'
-   grace (`collapseDelay`) the rows at its back edge crack, and fall as the
-   next turn begins: half of those behind him, or `collapseRows` if that is
+   safe corner to cycle the deck in does not stay one. Rows at its back edge
+   crack each turn, the first of them as he arrives, and fall as the next
+   turn begins: half of those behind him, or `collapseRows` if that is
    more. So getting ahead never buys many turns of rest — the further ahead,
    the faster it comes — and half never reaches him: only the minimum can
    crack the ground he stands on. Whatever is on them
@@ -1883,13 +1883,15 @@ function descend(game: Game): void {
    floor's last `LASTING_ROWS` never go: there is nowhere further on to
    drive him, and the fight with its guardian needs ground to stand on.
 
-   Both numbers are stats, so a talisman or a boon can slow it. */
+   `collapseRows` is a stat, so a talisman or a boon can slow it. */
 
 /** How much of the ground behind the player cracks each turn, at least. */
 const COLLAPSE_SHARE = 0.5;
 
-/** Rows at the end of every floor that never collapse. */
-export const LASTING_ROWS = 9;
+/** Rows at the end of every floor that never collapse. The same as how near
+ *  its guardian lets him come, so there is no safe ground beside one that
+ *  is still asleep. */
+export const LASTING_ROWS = GUARDIAN_WAKE_ROWS;
 
 /** What killed him, for the analytics and the ending, when the ground did. */
 export const COLLAPSE = 'collapse';
@@ -1947,11 +1949,9 @@ function fallAway(state: GameState, entity: Entity): void {
   noteNear(state, entity, `The ground goes from under ${name}.`);
 }
 
-/** The next rows to go crack, once the floor's grace is up. */
+/** The next rows to go crack. */
 function crackGround(state: GameState): void {
   const { ground } = state;
-  ground.turns += 1;
-  if (ground.turns <= stat(state, 'collapseDelay')) return;
   const fewest = stat(state, 'collapseRows');
   if (fewest <= 0) return;
   const behind = player(state).row - ground.edge;

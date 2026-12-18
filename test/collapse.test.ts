@@ -1,7 +1,7 @@
 /* The floor collapsing behind the player: rows crack from its back edge,
    fall as the next turn begins, and take whatever is on them. */
 import { afterEach, describe, expect, it } from 'vitest';
-import { aurasAt, beginTurn, COLLAPSE, endPlayerPhase, enterFloor, LASTING_ROWS, movementRange, startOnFloor, tick } from '~/game/actions';
+import { aurasAt, beginTurn, COLLAPSE, endPlayerPhase, enterFloor, GUARDIAN_WAKE_ROWS, LASTING_ROWS, movementRange, startOnFloor, tick } from '~/game/actions';
 import { loadContent } from '~/game/content';
 import { entityCell } from '~/game/entities/types';
 import { CHUNK_ROWS, floorRows, gateRowOf } from '~/game/map/tiles';
@@ -12,7 +12,7 @@ import { readContentFiles } from './setup';
 
 afterEach(() => loadContent(readContentFiles()));
 
-const { collapseRows: ROWS, collapseDelay: DELAY } = BASE_STATS;
+const { collapseRows: ROWS } = BASE_STATS;
 
 /** A floor with nobody on it but the player, its first turn begun. */
 function alone(floor = 0): Game {
@@ -33,54 +33,53 @@ function standOn(game: Game, row: number): void {
 const footing = (game: Game, row: number): number =>
   Array.from({ length: game.world.width }, (_, col) => col).find((col) => game.world.walkable(row, col))!;
 
-/** Begin turns until this many have begun on the floor, clearing away any
- *  enemies that turn up. */
-function until(game: Game, turns: number): void {
-  while (game.state.ground.turns < turns) {
+/** Begin this many more turns, clearing away any enemies that turn up. */
+function pass(game: Game, turns: number): void {
+  for (let n = 0; n < turns; n += 1) {
     beginTurn(game);
     game.state.entities = game.state.entities.filter((entity) => entity.faction !== 'enemy');
   }
 }
 
 describe('the ground behind him', () => {
-  it('holds for a few turns, then cracks from the back edge, and falls the turn after', () => {
+  it('has its first two rows cracked as he arrives on row 5, and they fall the turn after', () => {
     const game = alone();
-    standOn(game, 7);
-    until(game, DELAY);
-    expect(game.state.ground).toMatchObject({ edge: 0, cracked: 0 });
-
-    until(game, DELAY + 1);
-    expect(game.state.ground).toMatchObject({ edge: 0, cracked: ROWS });
-    expect([0, ROWS - 1, ROWS].map((row) => isCracked(game.state, row))).toEqual([true, true, false]);
+    expect(player(game.state).row).toBe(5);
+    expect(game.state.ground).toMatchObject({ edge: 0, cracked: 2 });
+    expect([0, 1, 2].map((row) => isCracked(game.state, row))).toEqual([true, true, false]);
     // Cracked is not gone: it can still be walked on this turn.
     expect(game.world.contains(0)).toBe(true);
 
-    until(game, DELAY + 2);
-    expect(game.world.contains(ROWS - 1)).toBe(false);
-    expect(game.world.stackAt(ROWS - 1, 5)).toBe('');
-    expect(game.world.contains(ROWS)).toBe(true);
-    expect(isCracked(game.state, ROWS)).toBe(true);
-    expect(game.state.cues.filter((item) => item.type === 'collapse')).toMatchObject([{ from: 0, to: ROWS - 1 }]);
+    beginTurn(game);
+    expect(game.world.contains(1)).toBe(false);
+    expect(game.world.stackAt(1, 5)).toBe('');
+    expect(game.world.contains(2)).toBe(true);
+    // From then on, the least there is or half the rows behind him.
+    expect(game.state.ground).toMatchObject({ edge: 2, cracked: ROWS });
+    expect(isCracked(game.state, 2)).toBe(true);
+    expect(game.state.cues.filter((item) => item.type === 'collapse')).toMatchObject([{ from: 0, to: 1 }]);
   });
 
   it('goes faster the further ahead he is: half the rows behind him, if that is more', () => {
     const game = alone();
-    standOn(game, 20);
-    until(game, DELAY + 1);
-    expect(game.state.ground).toMatchObject({ edge: 0, cracked: 10 });
-    // Standing still, it closes on him: half of 10, then the least there is.
-    until(game, DELAY + 2);
-    expect(game.state.ground).toMatchObject({ edge: 10, cracked: 5 });
-    until(game, DELAY + 3);
-    expect(game.state.ground).toMatchObject({ edge: 15, cracked: ROWS });
-    // An odd count rounds down, and his own row is never in the half.
-    expect(isCracked(game.state, 20)).toBe(false);
+    standOn(game, 22);
+    beginTurn(game);
+    expect(game.state.ground).toMatchObject({ edge: 2, cracked: 10 });
+    // Standing still, it closes on him: half of what is left each turn, and
+    // then the least there is.
+    beginTurn(game);
+    expect(game.state.ground).toMatchObject({ edge: 12, cracked: 5 });
+    beginTurn(game);
+    expect(game.state.ground).toMatchObject({ edge: 17, cracked: 2 });
+    beginTurn(game);
+    expect(game.state.ground).toMatchObject({ edge: 19, cracked: ROWS });
+    // Never his own row, until the least there is reaches it.
+    expect(isCracked(game.state, 22)).toBe(false);
   });
 
   it('cannot be walked back onto', () => {
     const game = alone();
-    standOn(game, 4);
-    until(game, DELAY + 2);
+    beginTurn(game);
     game.state.movement = 9;
     expect([...movementRange(game).values()].every(({ cell }) => cell.row >= ROWS)).toBe(true);
   });
@@ -89,7 +88,6 @@ describe('the ground behind him', () => {
     const game = alone();
     const self = player(game.state);
     standOn(game, ROWS - 1);
-    until(game, DELAY + 1);
     expect(self.dead).toBe(false);
     expect(game.state.phase).toBe('player');
 
@@ -106,7 +104,7 @@ describe('the ground behind him', () => {
   it('spares him a row further on', () => {
     const game = alone();
     standOn(game, ROWS);
-    until(game, DELAY + 2);
+    beginTurn(game);
     expect(player(game.state).dead).toBe(false);
     expect(game.state.phase).toBe('player');
   });
@@ -115,7 +113,6 @@ describe('the ground behind him', () => {
     const game = alone();
     const { state } = game;
     standOn(game, 7);
-    until(game, DELAY + 1);
     const bug = makeEntity('bug', 0, footing(game, 0));
     bug.reward = { kind: 'removal' };
     const friend = makeEntity('wolf', 1, footing(game, 1));
@@ -135,14 +132,17 @@ describe('the ground behind him', () => {
     const game = alone();
     const { state } = game;
     standOn(game, 7);
-    until(game, DELAY + 1);
     const mark = { effects: [], colour: '#e43b44', rounds: 9, ownerId: state.playerId, type: 'fire' };
     state.auras = { '1,4': [{ ...mark, id: 'a' }], '9,4': [{ ...mark, id: 'b' }] };
-    state.shops = [{ floor: 0, row: 2, col: 4, items: [], visited: false }];
+    state.shops = [{ floor: 0, row: 1, col: 4, items: [], visited: false }];
     beginTurn(game);
     expect(aurasAt(state, { row: 1, col: 4 })).toEqual([]);
     expect(aurasAt(state, { row: 9, col: 4 })).toHaveLength(1);
     expect(state.shops).toEqual([]);
+  });
+
+  it('lasts exactly as far back as the guardian wakes', () => {
+    expect(LASTING_ROWS).toBe(GUARDIAN_WAKE_ROWS);
   });
 
   it('leaves the last nine rows of the floor for good, however long he stays', () => {
@@ -150,11 +150,11 @@ describe('the ground behind him', () => {
     const game = alone();
     const { last } = floorRows(0);
     const kept = last - 8;
-    // Two rows short of them: only those two crack, though three would.
-    game.state.ground = { edge: kept - 2, cracked: 0, turns: DELAY };
+    // One row short of them: only that one cracks, though two would.
+    game.state.ground = { edge: kept - 1, cracked: 0 };
     standOn(game, kept);
     beginTurn(game);
-    expect(game.state.ground).toMatchObject({ edge: kept - 2, cracked: 2 });
+    expect(game.state.ground).toMatchObject({ edge: kept - 1, cracked: 1 });
     for (let turn = 0; turn < 12; turn += 1) {
       beginTurn(game);
       game.state.entities = [player(game.state)];
@@ -168,11 +168,12 @@ describe('the ground behind him', () => {
   it('starts afresh on each floor', () => {
     const game = alone();
     standOn(game, 12);
-    until(game, DELAY + 2);
+    pass(game, 3);
     enterFloor(game, 1);
     beginTurn(game);
     const { first } = floorRows(1);
-    expect(game.state.ground).toEqual({ edge: first, cracked: 0, turns: 1 });
+    expect(game.state.ground).toEqual({ edge: first, cracked: ROWS });
+    expect(player(game.state).row).toBe(first + 5);
     expect(game.world.contains(first)).toBe(true);
   });
 
@@ -187,16 +188,17 @@ describe('the ground behind him', () => {
 
   it('is a stat: a talisman slows it, or stops it', () => {
     const game = alone();
+    game.state.ground.cracked = 0;
     TALISMANS.test_root = { id: 'test_root', name: 'Root', text: '', icon: 'bag', modifiers: [{ stat: 'collapseRows', add: -ROWS }] };
     game.state.talismans.push('test_root');
     expect(stat(game.state, 'collapseRows')).toBe(0);
     standOn(game, 0);
-    until(game, DELAY + 4);
+    pass(game, 3);
     expect(game.state.ground).toMatchObject({ edge: 0, cracked: 0 });
     expect(player(game.state).dead).toBe(false);
     // Off means off, however far ahead he is.
     standOn(game, 30);
-    until(game, DELAY + 5);
+    pass(game, 1);
     expect(game.state.ground).toMatchObject({ edge: 0, cracked: 0 });
   });
 });
@@ -210,7 +212,7 @@ describe('the way down is never lost with the ground', () => {
     beginTurn(game);
     const gate = game.state.gates.find((item) => item.final)!;
     game.state.entities = game.state.entities.filter((entity) => entity.faction !== 'enemy' || entity.id === gate.guardianId);
-    game.state.ground = { edge: gateRowOf(0) - 8 - ROWS, cracked: ROWS, turns: DELAY + 1 };
+    game.state.ground = { edge: gateRowOf(0) - 8 - ROWS, cracked: ROWS };
     return game;
   }
   const portals = (game: Game) => Object.entries(game.state.auras).filter(([, layers]) => layers.some((layer) => layer.portal)).map(([key]) => key);

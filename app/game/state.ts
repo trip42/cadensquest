@@ -114,8 +114,6 @@ export interface Ground {
   edge: number;
   /** How many rows from the edge are cracked: the next to fall. */
   cracked: number;
-  /** Turns begun on this floor. */
-  turns: number;
 }
 
 /** One effect of an enemy's card, waiting its turn in the enemy phase. */
@@ -292,7 +290,7 @@ export function arrivalOn(world: World, floor: number): { row: number; col: numb
 }
 
 /** A floor just arrived on: all of it there, and none of it cracked. */
-export const freshGround = (edge: number): Ground => ({ edge, cracked: 0, turns: 0 });
+export const freshGround = (edge: number): Ground => ({ edge, cracked: 0 });
 
 /** Is this row about to fall, as the next turn begins? */
 export const isCracked = (state: GameState, row: number): boolean =>

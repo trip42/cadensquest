@@ -9,7 +9,7 @@ import { entityCell } from '~/game/entities/types';
 import { type Cell, cellDistance, reachable } from '~/game/map/navigation';
 import { allies, createGame, type Game, makeCard, makeEntity, player, resetUids, stat } from '~/game/state';
 import { writeCardText } from '~/utils/contentText';
-import { readContentFiles } from './setup';
+import { holdGround, readContentFiles } from './setup';
 
 afterEach(() => loadContent(readContentFiles()));
 
@@ -18,7 +18,7 @@ function quiet(): Game {
   const game = createGame(4242);
   beginTurn(game);
   // The floor holds: nobody here is going anywhere.
-  game.state.ground.turns = -Infinity;
+  holdGround(game);
   game.state.entities = [player(game.state)];
   game.state.gates = [];
   game.state.energy = 9;

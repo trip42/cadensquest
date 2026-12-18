@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { loadContent } from '~/game/content';
-import { readContentFiles } from './setup';
+import { holdGround, readContentFiles } from './setup';
 import {
   beginTurn,
   enterFloor,
   endPlayerPhase,
+  GUARDIAN_WAKE_ROWS,
   isValidTarget,
   movePlayerTo,
   movementRange,
@@ -26,7 +27,7 @@ function quiet(seed: number): Game {
   const game = createGame(seed);
   beginTurn(game);
   // The floor holds: nobody here is going anywhere.
-  game.state.ground.turns = -Infinity;
+  holdGround(game);
   game.state.entities = [player(game.state)];
   game.state.gates = [];
   return game;
@@ -213,7 +214,7 @@ describe('guardians', () => {
     const game = createGame(90210);
     enterFloor(game, zoneIndex);
     const self = player(game.state);
-    const row = gateRowOf(zoneIndex) - 6;
+    const row = gateRowOf(zoneIndex) - GUARDIAN_WAKE_ROWS - 1;
     const col = Array.from({ length: game.world.width }, (_, c) => c).find((c) => game.world.walkable(row, c))!;
     self.row = row;
     self.col = col;

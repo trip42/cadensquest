@@ -178,5 +178,6 @@ export function chunkOfFloor(chunkIndex: number): { floor: number; k: number } {
 }
 
 /** How far into each floor the player arrives — a little way in, not on the
- *  very edge, so there is map behind him and the view is not half empty. */
-export const START_ROW = 1;
+ *  very edge, so there is map behind him: enough that the first rows to
+ *  crack, as he arrives, are not under him. */
+export const START_ROW = 5;

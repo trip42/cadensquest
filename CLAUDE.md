@@ -376,16 +376,19 @@ of a dungeon. `state.floor` is the zone's index.
 
 - **The floor collapses behind the player** (`dropGround` and
   `crackGround`, `state.ground`), so a safe corner to cycle the deck in does
-  not stay one. After `collapseDelay` (1) turns on a floor, rows crack from its
-  back edge each turn, and fall as the next turn begins — the very first
-  thing `beginTurn` does. **How many: half the rows behind him (rounded
-  down), or `collapseRows` (3) if that is more** — the user's rule, so
-  getting ahead never buys many turns of rest. Half never reaches his own
-  row; only the minimum can crack the ground he stands on. Both numbers are
-  stats, so a talisman or boon can slow it; `collapseRows` 0 turns it off.
+  not stay one. Rows crack from its back edge each turn, and fall as the
+  next turn begins — the very first thing `beginTurn` does. **How many: half
+  the rows behind him (rounded down), or `collapseRows` (2) if that is
+  more** — the user's rule, so getting ahead never buys many turns of rest.
+  Half never reaches his own row; only the minimum can crack the ground he
+  stands on. There is no grace: he arrives on row 5 (`START_ROW`) with the
+  first two rows already cracked, which is that same rule. `collapseRows`
+  is a stat, so a talisman or boon can slow it; 0 turns it off.
   **The last `LASTING_ROWS` (9) rows of a floor never go**, guardian alive
   or dead — also the user's rule, so the fight at the end has ground under
-  it (see **Simulator** for what it did without).
+  it (see **Simulator** for what it did without). It is the same number as
+  `GUARDIAN_WAKE_ROWS`, on purpose: no safe ground beside a guardian that is
+  still asleep.
   - **Whoever is on it falls too.** For the player that is the end of the
     run (`lastHitBy` is `COLLAPSE`). An enemy leaves nothing: no kill, coins,
     reward or `onDeath`. Marks and shops go with their tiles.
@@ -396,12 +399,12 @@ of a dungeon. `state.floor` is the zone's index.
   - **The way down is never lost**: a final guardian that falls with the
     ground, or a portal whose tile goes, opens it at the guardian's first
     post (`Gate.col`), on the last row, which never goes.
-  - **On screen:** crack lines are two screen pixels wide at 50%
-    opacity, at the user's request (`drawCracks`). The renderer drops the tiles itself, from the `collapse`
+  - **On screen:** crack lines are two screen pixels wide and faint,
+    at the user's request, who tunes them in `drawCracks`. The renderer drops the tiles itself, from the `collapse`
     cue (`fallOf`). A red panel and END PHASE AND FALL warn him while he
     stands on cracked ground, and hovering a cracked tile says so.
-  - **Tests** whose player stands still for more than `collapseDelay` turns
-    hold the floor with `state.ground.turns = -Infinity`.
+  - **Tests** whose player stands still for turns on end call `holdGround`
+    (test/setup.ts).
 
 The HUD's ROW is floor-relative (`view.row` of `view.lastRow`), with FLOOR
 n/N beside it. The renderer snaps the camera rather than easing it when the
@@ -505,7 +508,7 @@ Two rules keep fights from being skippable:
   it, and the way down is a portal that opens only where the guardian falls
   (see **Floors**). A guardian **keeps its post until it wakes**: its
   `advance` does nothing while `Gate.awake` is false. It wakes when the
-  player comes within `GUARDIAN_WAKE_ROWS` (5) rows of the end of the floor
+  player comes within `GUARDIAN_WAKE_ROWS` (9) rows of the end of the floor
   (`watchGates`, on each of his steps and each refresh), or when something
   hits or shoves it (`wakeGuardian`). Each gate wakes on its own, so a
   sub-boss wakes as the player nears the end of its chunk. Waking cues `guardian`: a "dun, dun,
@@ -1841,15 +1844,11 @@ minutes); `npm run sim -- sim/final.sim.ts` runs one. Reports land in
   dice. 150 runs give about ±8% on a win rate; `final` (the committed
   game's scorecard, the number to beat) uses 300.
 - **The collapsing floor, 2026-12-18** (`sim/collapse.sim.ts`, 150 seeds):
-  **28% of runs won**, against 51% with `collapseRows` 0; deaths 8% / 35% /
-  41% / 16% by floor, 76 of 107 by falling. A grace of 3 turns rather than 1
-  hardly changes it (29%). `LASTING_ROWS` is what makes it winnable: when
-  the last rows fell too, the bot won 0%, reaching the end mostly near full
-  health and losing the ground before it could beat the guardian.
-  **A gap to know about:** the last 9 rows never go, but the guardian only
-  wakes within `GUARDIAN_WAKE_ROWS` (5) of the end, so on the first three of
-  them the player can still stand and cycle his deck beside a sleeping
-  guardian.
+  **39% of runs won** at `collapseRows` 2, against 51% with the floor
+  holding, 45% at 1 and 31% at 3. Deaths 3% / 37% / 39% / 21% by floor, 55
+  of 90 by falling. `LASTING_ROWS` is what makes it winnable: when the last
+  rows fell too, the bot won 0%, reaching the end mostly near full health
+  and losing the ground before it could beat the guardian.
 - **Where balance stood on 2026-10-11** (`final`, 300 seeds): after the
   four new floors, **48% of runs won**, deaths 0% / 8% / 58% / 34% by floor
   (The Farm, The Bog, Frostfell, Cinderdeep), 9 of 11 targets — the same

@@ -56,9 +56,7 @@ export const BASE_STATS = {
   /** The fewest rows of the floor that crack each turn, from its back edge,
    *  to fall as the next turn begins — more when the player is well ahead
    *  of it (`COLLAPSE_SHARE`). 0 and the ground holds. */
-  collapseRows: 3,
-  /** Turns on a floor before its first rows crack. */
-  collapseDelay: 1,
+  collapseRows: 2,
 } as const;
 
 export type StatKey = keyof typeof BASE_STATS;
@@ -134,7 +132,6 @@ export const STAT_NAMES: Record<StatKey, string> = {
   auraWard: 'protection from an aura',
   keepBlock: 'block kept between turns',
   collapseRows: 'fewest rows that collapse each turn',
-  collapseDelay: 'turns before a floor starts to collapse',
 };
 
 export const STAT_KEYS = Object.keys(BASE_STATS) as StatKey[];

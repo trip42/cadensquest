@@ -7,7 +7,7 @@ import type { Effect } from '~/game/effects';
 import { createGame, type Game, makeCard, player, resetUids, stat } from '~/game/state';
 import { joinText } from '~/game/text';
 import { writeCardText } from '~/utils/contentText';
-import { readContentFiles } from './setup';
+import { holdGround, readContentFiles } from './setup';
 
 afterEach(() => loadContent(readContentFiles()));
 
@@ -16,7 +16,7 @@ function quiet(): Game {
   const game = createGame(4242);
   beginTurn(game);
   // The floor holds: nobody here is going anywhere.
-  game.state.ground.turns = -Infinity;
+  holdGround(game);
   game.state.entities = [player(game.state)];
   game.state.gates = [];
   return game;
@@ -50,7 +50,8 @@ describe('boons', () => {
     expect(stat(game.state, 'auraDamage', 'fire')).toBe(2);
     nextTurn(game);
     expect(stat(game.state, 'auraDamage', 'fire')).toBe(0);
-    expect(game.state.boons).toEqual([]);
+    // Only the one holding the floor still is left.
+    expect(game.state.boons.map((boon) => boon.id)).toEqual(['held']);
   });
 
   it('multiply, after every add', () => {

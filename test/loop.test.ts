@@ -18,6 +18,7 @@ import { entityCell } from '~/game/entities/types';
 import { floorRows, LAYOUT, START_ROW } from '~/game/map/tiles';
 import { chunkIndexForRow } from '~/game/map/world';
 import { createGame, enemies, type Game, player, resetUids, stat } from '~/game/state';
+import { holdGround } from './setup';
 
 const settle = (game: Game, limit = 4000): void => {
   for (let i = 0; i < limit && isBusy(game.state); i += 1) tick(game, 1 / 60);
@@ -65,7 +66,7 @@ describe('the turn loop', () => {
     const game = createGame(808);
     beginTurn(game);
     // The floor holds: he is going nowhere.
-    game.state.ground.turns = -Infinity;
+    holdGround(game);
     for (let turn = 0; turn < 3; turn += 1) {
       expect(game.state.movement).toBe(stat(game.state, 'movePerTurn'));
       game.state.movement = 0;
