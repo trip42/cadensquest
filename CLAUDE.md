@@ -374,6 +374,32 @@ of a dungeon. `state.floor` is the zone's index.
   talismans, pending rewards, and his and his allies' Laters. Tests use it
   to start on any floor.
 
+- **The floor collapses behind the player** (`dropGround` and
+  `crackGround`, `state.ground`), so a safe corner to cycle the deck in does
+  not stay one. After `collapseDelay` turns on a floor, rows crack from its
+  back edge each turn, and fall as the next turn begins — the very first
+  thing `beginTurn` does. **How many: half the rows behind him (rounded
+  down), or `collapseRows` (3) if that is more** — the user's rule, so
+  getting ahead never buys many turns of rest. Half never reaches his own
+  row; only the minimum can crack the ground he stands on. Both numbers are
+  stats, so a talisman or boon can slow it; `collapseRows` 0 turns it off.
+  - **Whoever is on it falls too.** For the player that is the end of the
+    run (`lastHitBy` is `COLLAPSE`). An enemy leaves nothing: no kill, coins,
+    reward or `onDeath`. Marks and shops go with their tiles.
+  - **Gone means out of bounds**: the world's bounds close up behind it
+    (`setBounds`), so walking, paths, marks and pushes know with no rule of
+    their own. `landAt`/`propOn` still read the land as generated, which is
+    only for drawing it as it falls.
+  - **The way down is never lost**: a final guardian that falls with the
+    ground, or a portal whose tile goes, opens it at the guardian's first
+    post (`Gate.col`), the last row to go.
+  - **On screen:** cracks are hairlines, at the user's request
+    (`drawCracks`). The renderer drops the tiles itself, from the `collapse`
+    cue (`fallOf`). A red panel and END PHASE AND FALL warn him while he
+    stands on cracked ground, and hovering a cracked tile says so.
+  - **Tests** whose player stands still for more than `collapseDelay` turns
+    hold the floor with `state.ground.turns = -Infinity`.
+
 The HUD's ROW is floor-relative (`view.row` of `view.lastRow`), with FLOOR
 n/N beside it. The renderer snaps the camera rather than easing it when the
 player moves more than 12 rows at once — otherwise the arrival swept across
@@ -407,7 +433,8 @@ Try it and bug-report links work as before.
 
 ## Turn loop
 
-1. **refresh** (`beginTurn`) — a new round: auras and summon
+1. **refresh** (`beginTurn`) — first the cracked ground falls, with him if
+   he is on it (see **Floors**); then a new round: auras and summon
    lifetimes count down (`ageAuras`, `ageSummons`); block clears, energy
    and movement reset, the hand is topped up to `handSize` (cards left over
    are kept, not discarded); boons and trails count down (`ageBoons`,
@@ -1810,7 +1837,15 @@ minutes); `npm run sim -- sim/final.sim.ts` runs one. Reports land in
   the same seeds (`seeds()`), so differences come from the variant, not the
   dice. 150 runs give about ±8% on a win rate; `final` (the committed
   game's scorecard, the number to beat) uses 300.
-- **Where balance stands on 2026-10-11** (`final`, 300 seeds): after the
+- **The collapsing floor, 2026-12-18** (`sim/collapse.sim.ts`, 150 seeds):
+  with it on, the bot wins **0%** of runs (51% with `collapseRows` 0), and
+  nearly every death is a fall. It is not outrun on the way: in 53 of 60
+  falls looked at it was at the end of the floor, mostly near full health,
+  with the guardian still standing as the last rows went. A longer
+  `collapseDelay` barely helps (3% at 8). Holding the floor's last rows
+  while its guardian stands was tried as a patch, and not kept: 27% / 31% /
+  34% won with 6 / 8 / 12 rows held. The choice is the user's.
+- **Where balance stood on 2026-10-11** (`final`, 300 seeds): after the
   four new floors, **48% of runs won**, deaths 0% / 8% / 58% / 34% by floor
   (The Farm, The Bog, Frostfell, Cinderdeep), 9 of 11 targets — the same
   two misses, real choices and turns per floor. The early floors are now

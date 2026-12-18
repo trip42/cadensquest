@@ -298,12 +298,13 @@ const energyCells = computed(() => {
             ENTER SHOP
           </button>
           <button
-            class="end px-button is-yellow"
+            class="end px-button"
+            :class="store.view.onCracked ? 'is-red' : 'is-yellow'"
             type="button"
             :disabled="store.view.phase !== 'player' || store.view.busy || store.view.mustDiscard > 0"
             @click="store.endPhase()"
           >
-            END PHASE
+            {{ store.view.onCracked ? 'END PHASE AND FALL' : 'END PHASE' }}
           </button>
           <div class="piles panel">
             <span>DECK {{ store.view.drawCount }}</span>
@@ -334,6 +335,12 @@ const energyCells = computed(() => {
       </div>
     </Transition>
 
+    <!-- Standing on ground about to go: for as long as he is. -->
+    <div v-if="store.view?.onCracked && store.view.phase === 'player' && !banner && !woke" class="floor-banner panel is-cracked" role="alert">
+      <span class="banner-zone">THE GROUND IS CRACKING</span>
+      <span class="banner-floor">GET OFF IT THIS TURN, OR FALL WITH IT</span>
+    </div>
+
     <TalismanRail v-if="store.view" />
     <AllyRail v-if="store.view" />
     <EnemyTip />
@@ -345,7 +352,7 @@ const energyCells = computed(() => {
       <p class="headline" :class="`is-${store.view.phase}`">
         {{ store.view.phase === 'victory' ? 'YOU MADE IT' : 'GAME OVER' }}
       </p>
-      <p>{{ store.view.phase === 'victory' ? 'You found the way out.' : 'Caden has fallen.' }}</p>
+      <p>{{ store.view.phase === 'victory' ? 'You found the way out.' : store.view.fellWithGround ? 'The ground gave way under Caden.' : 'Caden has fallen.' }}</p>
       <button class="px-button is-yellow" type="button" @click="store.start()">NEW RUN</button>
     </div>
   </main>
@@ -538,6 +545,9 @@ const energyCells = computed(() => {
 .banner-zone { color: var(--px-yellow); font-size: 24px; text-shadow: 3px 3px 0 var(--px-ink); }
 .is-guardian .banner-floor { color: var(--px-text); }
 .is-guardian .banner-zone { color: var(--px-red); font-size: 48px; }
+.is-cracked { box-shadow: inset 0 0 0 3px var(--px-red), 4px 4px 0 var(--px-ink); }
+.is-cracked .banner-zone { color: var(--px-red); }
+.is-cracked .banner-floor { color: var(--px-text); }
 .banner-enter-active { transition: opacity 0.3s ease, transform 0.35s cubic-bezier(0.3, 1.4, 0.5, 1); }
 .banner-leave-active { transition: opacity 0.5s ease; }
 .banner-enter-from { opacity: 0; transform: translate(-50%, -12px); }

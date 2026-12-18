@@ -85,6 +85,8 @@ export function soundsFor(item: Cue, timing: CueTiming = { impact: 0 }): SoundCa
       return [{ name: 'step', volume: timing.mine ? 0.5 : 0.18, vary: 0.15, rate: item.side === 'enemy' ? 0.8 : 1 }];
     case 'portal':
       return [{ name: 'portal' }];
+    case 'collapse':
+      return [{ name: 'rumble', volume: 0.6 }, { name: 'shatter', delay: 0.12, rate: 0.6, volume: 0.3 }];
     case 'descend':
       return [{ name: 'descend' }];
     case 'guardian':
@@ -142,6 +144,7 @@ export const EXAMPLE_CUES: Array<{ label: string; cue: Cue }> = [
   { label: 'discarding cards', cue: { type: 'discard', count: 4 } },
   { label: 'a footstep', cue: { type: 'step', target: 'a', side: 'player', cell: at } },
   { label: 'a portal opening', cue: { type: 'portal', cell: at, way: 'down' } },
+  { label: 'the back of the floor falling away', cue: { type: 'collapse', from: 0, to: 2 } },
   { label: 'going down a floor', cue: { type: 'descend', floor: 1 } },
   { label: 'a guardian waking', cue: { type: 'guardian', target: 'a', cell: at, name: 'Warden' } },
   { label: 'coins dropping', cue: { type: 'coins', amount: 8, cell: at } },

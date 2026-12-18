@@ -16,7 +16,7 @@ import type { PropDefinition } from '../game/map/props';
 import { auraType } from '../game/auras';
 import type { Cell } from '../game/map/navigation';
 import { floorRows, KIND_OF, type FacePalette, LAYOUT, type TileKind, type TileLetter, VOID, ZONES } from '../game/map/tiles';
-import type { Game, AuraLayer } from '../game/state';
+import { type Game, type AuraLayer, isCracked } from '../game/state';
 import {
   type Camera,
   DESIGN_H,
@@ -96,6 +96,15 @@ function readPalette(): HudPalette {
   };
 }
 
+/* Rows falling away as the floor collapses: each tile lets go a moment
+   after its neighbours, drops faster and faster, and fades out. */
+/** The longest a tile waits before it goes, in seconds. */
+const FALL_STAGGER = 0.3;
+/** How hard it falls, in design units a second, every second. */
+const FALL_PULL = 1500;
+/** How long it takes to go out of sight once it has let go. */
+const FALL_SECONDS = 0.85;
+
 /** Has the player asked their system for less motion? */
 const prefersCalm = (): boolean =>
   typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -129,6 +138,11 @@ export class MapRenderer implements Stage {
      by the burst cue's seq; the game keeps the recent cues, the renderer
      only reads them. */
   private burstStarts = new Map<number, number>();
+  /* Rows on their way down, and when each lot went: taken from the
+     collapse cues, and forgotten once the last tile is out of sight. */
+  private falls: Array<{ from: number; to: number; start: number }> = [];
+  private fallsSeen: number;
+  private readonly calm = prefersCalm();
   private hover: Cell | null = null;
   /** The title screen's slow drift down a floor: the camera follows this
    *  point instead of Caden, who is not drawn, and neither are the bars and
@@ -161,7 +175,8 @@ export class MapRenderer implements Stage {
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('no 2d context');
     this.ctx = ctx;
-    this.juice = new Juice(game, { palette: this.palette, calm: prefersCalm() });
+    this.juice = new Juice(game, { palette: this.palette, calm: this.calm });
+    this.fallsSeen = game.state.cueSeq;
     for (const item of game.state.cues) if (item.type === 'burst') this.burstStarts.set(item.seq, -Infinity);
 
     const self = game.state.entities.find((entity) => entity.id === game.state.playerId)!;
@@ -463,6 +478,7 @@ export class MapRenderer implements Stage {
     const { world, state } = this.game;
     this.overlay.length = 0;
     this.clock = now / 1000;
+    this.takeFalls();
 
     /* The land is an archipelago: everything that is not a tile is open
        water. Taken from the zone's own water colour and sunk a little
@@ -496,15 +512,18 @@ export class MapRenderer implements Stage {
       for (let col = 0; col < world.width; col += 1) {
         const row = depth - col;
         if (row < firstRow || row > lastRow) continue;
-        const stack = this.shown(row, col);
+        const fall = this.fallOf(row, col);
+        const stack = fall ? this.asDrawn(world.landAt(row, col)) : this.shown(row, col);
         if (stack === VOID) continue;
 
         const sx = projectX(col, row, this.camera, this.view);
-        const sy = projectY(col, row, this.camera, this.view);
+        const sy = projectY(col, row, this.camera, this.view) + (fall?.drop ?? 0);
         if (sx < -TILE_W || sx > view.width + TILE_W) continue;
         if (sy < -TILE_H - LAYOUT.maxStack * LAYER_H || sy > view.height + TILE_H + LAYER_H) continue;
 
-        this.drawStack(sx, sy, stack, row, col, now);
+        if (fall) ctx.globalAlpha = fall.alpha;
+        this.drawStack(sx, sy, stack, row, col, now, !!fall);
+        ctx.globalAlpha = 1;
       }
 
       while (next < cast.length && cast[next]!.depth <= depth + 0.0001) {
@@ -536,7 +555,73 @@ export class MapRenderer implements Stage {
     this.juice.drawScreen(ctx, this.clock, view.width, view.height);
   }
 
-  private drawStack(sx: number, sy: number, stack: string, row: number, col: number, now: number): void {
+  /** The collapses cued since the last frame, and the ones now over. */
+  private takeFalls(): void {
+    const { cues, cueSeq } = this.game.state;
+    for (const item of cues) {
+      if (item.type === 'collapse' && item.seq > this.fallsSeen) this.falls.push({ from: item.from, to: item.to, start: this.clock });
+    }
+    this.fallsSeen = cueSeq;
+    this.falls = this.falls.filter((fall) => this.clock - fall.start < FALL_STAGGER + FALL_SECONDS);
+  }
+
+  /** How far down a tile of a falling row has got, and how faint it is —
+   *  or null for a row that is not falling. With less motion asked for, it
+   *  fades where it stands. */
+  private fallOf(row: number, col: number): { drop: number; alpha: number } | null {
+    const fall = this.falls.find((item) => row >= item.from && row <= item.to);
+    if (!fall) return null;
+    const t = Math.max(0, this.clock - fall.start - hash(row, col, 900) * FALL_STAGGER);
+    return {
+      drop: this.calm ? 0 : 0.5 * FALL_PULL * t * t,
+      alpha: Math.max(0, 1 - (t / FALL_SECONDS) ** 2),
+    };
+  }
+
+  /* Cracks across a tile that is about to fall: a few jagged lines from
+     near its middle out to its edges, the same ones every frame, over a
+     tile gone a shade darker. */
+  private drawCracks(sx: number, ty: number, row: number, col: number): void {
+    const { ctx } = this;
+    ctx.save();
+    diamondPath(ctx, sx, ty);
+    ctx.clip();
+    ctx.fillStyle = 'rgba(11, 11, 23, 0.14)';
+    ctx.fill();
+
+    // In the tile's own axes, -1 to 1 from corner to corner of each side.
+    const at = (a: number, b: number): [number, number] => [sx + (a - b) * HW * 0.5, ty + (a + b) * HH * 0.5];
+    const jitter = (salt: number, by: number) => (hash(row, col, salt) - 0.5) * 2 * by;
+    const heart: [number, number] = [jitter(910, 0.3), jitter(911, 0.3)];
+    const lines: Array<Array<[number, number]>> = [];
+    const branches = 5;
+    for (let i = 0; i < branches; i += 1) {
+      const angle = (i / branches) * Math.PI * 2 + jitter(920 + i, 0.45);
+      const line: Array<[number, number]> = [at(...heart)];
+      for (let step = 1; step <= 4; step += 1) {
+        const out = step * 0.38;
+        const bend = angle + jitter(930 + i * 7 + step, 0.5);
+        line.push(at(heart[0] + Math.cos(bend) * out, heart[1] + Math.sin(bend) * out));
+      }
+      lines.push(line);
+    }
+    const trace = (dy: number) => {
+      ctx.beginPath();
+      for (const line of lines) line.forEach(([x, y], i) => (i ? ctx.lineTo(x, y + dy) : ctx.moveTo(x, y + dy)));
+      ctx.stroke();
+    };
+    ctx.lineJoin = 'miter';
+    // Hairlines: a faint lit lip under a dark split, so it reads on light
+    // ground and dark without shouting over what stands there.
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.2)';
+    trace(1);
+    ctx.strokeStyle = 'rgba(11, 11, 23, 0.6)';
+    trace(0);
+    ctx.restore();
+  }
+
+  private drawStack(sx: number, sy: number, stack: string, row: number, col: number, now: number, falling = false): void {
     for (let layer = 0; layer < stack.length; layer += 1) {
       const letter = stack[layer] as TileLetter;
       const isTop = layer === stack.length - 1;
@@ -555,6 +640,8 @@ export class MapRenderer implements Stage {
        first; auras — portals among them — sit on top, as things
        standing on the ground; then the area-aim preview; and the hover
        outline last, so the pointer's own feedback is never covered. */
+
+    if (falling || isCracked(this.game.state, row)) this.drawCracks(sx, ty, row, col);
 
     if (highlight || hovered) {
       const style = HIGHLIGHT[highlight ?? 'hover'];
@@ -601,7 +688,7 @@ export class MapRenderer implements Stage {
       ctx.stroke();
     }
 
-    const prop = this.game.world.propAt(row, col);
+    const prop = falling ? this.game.world.propOn(row, col) : this.game.world.propAt(row, col);
     if (prop) this.drawProp(sx, ty, prop);
   }
 
@@ -750,7 +837,10 @@ export class MapRenderer implements Stage {
    *  everything stands at ground level. Everything that places a thing on
    *  a tile reads this. */
   private shown(row: number, col: number): string {
-    const stack = this.game.world.stackAt(row, col);
+    return this.asDrawn(this.game.world.stackAt(row, col));
+  }
+
+  private asDrawn(stack: string): string {
     return this.flatten && stack !== VOID ? stack[stack.length - 1]! : stack;
   }
 
@@ -911,8 +1001,12 @@ export class MapRenderer implements Stage {
     const style = def.sprite;
     const clip = def.animations[entity.anim.state];
 
+    // On ground that is going, it goes with it; once that is gone, so is it.
+    const fall = this.fallOf(entity.row, entity.col);
+    if (!fall && !this.game.world.contains(entity.row)) return;
+
     const sx = projectX(pos.col, pos.row, this.camera, this.view);
-    const sy = projectY(pos.col, pos.row, this.camera, this.view) - this.surfaceOffset(pos);
+    const sy = projectY(pos.col, pos.row, this.camera, this.view) - this.surfaceOffset(pos) + (fall?.drop ?? 0);
 
     if (sx < -TILE_W * 2 || sx > this.view.width + TILE_W * 2) return;
     if (sy < -TILE_H * 6 || sy > this.view.height + TILE_H * 4) return;
@@ -1056,12 +1150,13 @@ export class MapRenderer implements Stage {
   /** How far above the base of a cell its walking surface sits, including
    *  the part-way height of a character stepping between two levels. */
   private surfaceOffset(pos: { row: number; col: number }): number {
-    const world = this.game.world;
+    // The land as generated: someone falling with it is still standing on it.
+    const heightAt = (row: number, col: number) => this.game.world.landAt(row, col).length;
     const a = { row: Math.floor(pos.row), col: Math.floor(pos.col) };
     const b = { row: Math.ceil(pos.row), col: Math.ceil(pos.col) };
     // As drawn: laid flat, every surface is the ground's.
-    const ha = this.flatten ? 1 : world.heightAt(a.row, a.col);
-    const hb = this.flatten ? 1 : world.heightAt(b.row, b.col);
+    const ha = this.flatten ? 1 : heightAt(a.row, a.col);
+    const hb = this.flatten ? 1 : heightAt(b.row, b.col);
     const mix = Math.max(pos.row - a.row, pos.col - a.col);
     const height = ha + (hb - ha) * mix;
     return Math.max(0, height - 1) * this.layerH;

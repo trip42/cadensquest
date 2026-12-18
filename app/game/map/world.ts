@@ -18,7 +18,8 @@ export class World {
   private readonly chunks = new Map<number, Chunk>();
   /* The rows that exist. The whole map by default; a run narrows it to the
      floor the player is on, so that floor is all there is — the map ends
-     at its edges, and the floors above and below are open air. */
+     at its edges, and the floors above and below are open air. It narrows
+     again as the floor collapses behind him. */
   private first = 0;
   private last = LAYOUT.lastRow;
 
@@ -54,7 +55,13 @@ export class World {
        could walk off the start of the map into terrain that should not
        exist. Open air beyond the ends instead. */
     if (!this.contains(row)) return VOID;
+    return this.landAt(row, col);
+  }
 
+  /** The land as it was generated, whether or not it is still there: rows
+   *  that have fallen, for drawing them as they go. Rows of the map only. */
+  landAt(row: number, col: number): Stack {
+    if (col < 0 || col >= MAP_WIDTH || row < 0 || row > LAYOUT.lastRow) return VOID;
     const index = chunkIndexForRow(row);
     const local = row - index * CHUNK_ROWS;
     return this.chunk(index).rows[local]?.[col] ?? VOID;
@@ -67,7 +74,12 @@ export class World {
 
   /** What stands here: a tree, a shop, or nothing. */
   propAt(row: number, col: number): PropDefinition | null {
-    if (col < 0 || col >= MAP_WIDTH || !this.contains(row)) return null;
+    return this.contains(row) ? this.propOn(row, col) : null;
+  }
+
+  /** What was generated here, whether or not the row is still there. */
+  propOn(row: number, col: number): PropDefinition | null {
+    if (col < 0 || col >= MAP_WIDTH || row < 0 || row > LAYOUT.lastRow) return null;
     const index = chunkIndexForRow(row);
     const id = this.chunk(index).props[row - index * CHUNK_ROWS]?.[col];
     return (id && PROPS[id]) || null;

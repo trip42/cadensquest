@@ -52,6 +52,8 @@ export type Cue =
   /** A step finished: someone arrived on a tile. */
   | { type: 'step'; target: string; side: Faction; cell: Cell }
   | { type: 'portal'; cell: Cell; way: 'down' | 'out' }
+  /** The back of the floor falling away: rows `from` to `to`, gone. */
+  | { type: 'collapse'; from: number; to: number }
   /** Coins dropped by a fallen enemy, and a shop opened or a buy made. */
   | { type: 'coins'; amount: number; cell: Cell }
   | { type: 'shop'; open: boolean }

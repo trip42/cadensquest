@@ -16,6 +16,7 @@ import {
   intentText as intentParts,
   playValues,
   areaPreview,
+  COLLAPSE,
   aurasAt,
   beginTurn,
   enterFloor,
@@ -72,6 +73,7 @@ import {
   type Game,
   type GameState,
   gemsOf,
+  isCracked,
   type Phase,
   player,
   stat,
@@ -228,6 +230,11 @@ export interface GameView {
   /** How far into the current floor the player is, and how far it goes. */
   row: number;
   lastRow: number;
+  /** He is standing on cracked ground: it falls, and he with it, unless he
+   *  is off it when his next turn begins. */
+  onCracked: boolean;
+  /** The run ended that way. */
+  fellWithGround: boolean;
   /** Which floor this is, counting from 1, and how many there are. */
   floor: number;
   floors: number;
@@ -327,6 +334,8 @@ export const useGameStore = defineStore('game', () => {
       ],
       row: self.row - floorRows(state.floor).first,
       lastRow: floorRows(state.floor).last - floorRows(state.floor).first,
+      onCracked: isCracked(state, self.row) && !self.dead,
+      fellWithGround: state.phase === 'defeat' && state.lastHitBy === COLLAPSE,
       floor: state.floor + 1,
       floors: LAYOUT.floors,
       foes: enemies(state).length,
@@ -643,7 +652,10 @@ export const useGameStore = defineStore('game', () => {
       );
       return type ? `${type.name}: ${what}` : what;
     };
-    return aurasAt(state, cell).map((layer) => ({
+    const cracked: GroundLine[] = isCracked(state, cell.row) && game.world.stackAt(cell.row, cell.col)
+      ? [{ colour: '#e43b44', text: 'Cracked: falls as your next turn begins, with whoever is on it' }]
+      : [];
+    return [...cracked, ...aurasAt(state, cell).map((layer) => ({
       colour: layer.colour,
       text: layer.portal === 'out'
         ? 'Step on to leave, and win the run'
@@ -652,7 +664,7 @@ export const useGameStore = defineStore('game', () => {
           : layer.shop
           ? 'Step on to trade coins for cards, gems, a talisman or a removal'
           : `${markLine(layer)} · ${layer.rounds} round${layer.rounds === 1 ? '' : 's'}`,
-    }));
+    }))];
   }
 
   /* The tip for a marked tile, or one with a prop on it, when nothing that

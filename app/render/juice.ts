@@ -313,6 +313,11 @@ export class Juice {
         this.motes(item.cell, 20, palette.text, 24, now, 1.4);
         this.shake(0.25);
         break;
+      case 'collapse':
+        // Every turn, so a shudder rather than a jolt. The renderer drops
+        // the tiles themselves.
+        this.shake(0.22);
+        break;
       case 'descend':
         this.fade('#ffffff', now, 0.9, 1);
         break;

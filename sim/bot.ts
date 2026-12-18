@@ -26,7 +26,7 @@ import { type Cell, cellDistance, reachable } from '../app/game/map/navigation';
 import { gateRowOf } from '../app/game/map/tiles';
 import { priceOf } from '../app/game/shop';
 import { resolveStat } from '../app/game/stats';
-import { allies, discardsDue, enemies, type Game, type GameState, gemsOf, player, stat } from '../app/game/state';
+import { allies, discardsDue, enemies, type Game, type GameState, gemsOf, isCracked, player, stat } from '../app/game/state';
 import { cardWorth } from './synergy';
 
 /** Seconds per tick when fast-forwarding animations. */
@@ -395,6 +395,9 @@ function placeScore(game: Game, cell: Cell, goal: Cell, reach: number): number {
   let score = -walkingDistance(game, goal)(cell) * 1.0;
   score -= incoming(state, cell) * caution(game);
   score += markWorth(state, cell) * 1.5;
+  // Cracked ground is death, and what cracks next is trouble next turn.
+  if (isCracked(state, cell.row)) score -= 300;
+  else if (cell.row < state.ground.edge + state.ground.cracked + stat(state, 'collapseRows')) score -= 4;
   if (reach > 0 && enemies(state).some((enemy) => cellDistance(cellOf(enemy), cell) <= reach)) score += 6;
   // With high ground on, standing above what is near is worth something, and
   // standing below it costs.
@@ -438,6 +441,24 @@ function caution(game: Game): number {
   if (state.turn - memory.since >= 4) return 0;
   const self = player(state);
   return 0.25 + 0.6 * (1 - self.hp / self.maxHp);
+}
+
+/* On cracked ground: off it first, before any card — the steps it has are
+   for this. The best tile its free steps reach, or else the nearest its
+   hand can buy. */
+function escape(game: Game): boolean {
+  const { state, world } = game;
+  const here = cellOf(player(state));
+  if (!isCracked(state, here.row)) return false;
+  const spare = spareCards(game, new Set());
+  const budget = state.movement + spare.reduce((sum, card) => sum + card.worth, 0);
+  const goal = goalOf(game);
+  const safe = [...reachable(world, here, budget, playerMoveOptions(game)).values()].filter(({ cell }) => !isCracked(state, cell.row));
+  const free = safe.filter(({ cost }) => cost <= state.movement);
+  const best = free.length
+    ? free.map((item) => ({ ...item, score: placeScore(game, item.cell, goal, 1) })).sort((a, b) => b.score - a.score)[0]
+    : safe.sort((a, b) => a.cost - b.cost)[0];
+  return !!best && walkTo(game, best.cell, best.cost, spare);
 }
 
 /** Step up to something worth hitting, if nothing is in reach yet. */
@@ -610,6 +631,10 @@ export function playTurn(game: Game, random: () => number, hooks: BotHooks = {})
       continue;
     }
     if (isBusy(state)) {
+      settle(game);
+      continue;
+    }
+    if (escape(game)) {
       settle(game);
       continue;
     }

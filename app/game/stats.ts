@@ -53,6 +53,12 @@ export const BASE_STATS = {
   /** At 1 or more, the refresh keeps the player's block rather than
    *  clearing it; block from `blockPerRefresh` goes on top. */
   keepBlock: 0,
+  /** The fewest rows of the floor that crack each turn, from its back edge,
+   *  to fall as the next turn begins — more when the player is well ahead
+   *  of it (`COLLAPSE_SHARE`). 0 and the ground holds. */
+  collapseRows: 3,
+  /** Turns on a floor before its first rows crack. */
+  collapseDelay: 3,
 } as const;
 
 export type StatKey = keyof typeof BASE_STATS;
@@ -127,6 +133,8 @@ export const STAT_NAMES: Record<StatKey, string> = {
   auraRounds: 'rounds an aura lasts',
   auraWard: 'protection from an aura',
   keepBlock: 'block kept between turns',
+  collapseRows: 'fewest rows that collapse each turn',
+  collapseDelay: 'turns before a floor starts to collapse',
 };
 
 export const STAT_KEYS = Object.keys(BASE_STATS) as StatKey[];

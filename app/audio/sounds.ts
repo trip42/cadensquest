@@ -207,6 +207,17 @@ export const SOUNDS = {
     gain: 0.55,
     seed: 11,
   },
+  /** The back of the floor giving way: a long low rumble with rock
+   *  grinding in it, falling off into the distance. */
+  rumble: {
+    layers: [
+      { wave: 'sine', freq: 72, to: 30, attack: 0.04, decay: 0.8, curve: 1.6, drive: 1.4 },
+      { wave: 'noise', freq: 60000, attack: 0.03, decay: 0.75, curve: 1.5, lowpass: [900, 180] },
+      { wave: 'noise', freq: 500, at: 0.08, attack: 0.02, decay: 0.5, lowpass: 900, gain: 0.6 },
+    ],
+    gain: 0.75,
+    seed: 41,
+  },
   /** An area burst: a deep boom, a blast of noise closing down, and a
    *  crunchy rumble under it. */
   boom: {

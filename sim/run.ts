@@ -11,6 +11,8 @@ export type KillWay = 'blow' | 'tile' | 'burst' | 'slam' | 'later' | 'thorns' | 
 export interface RunRecord {
   seed: number;
   outcome: 'won' | 'died' | 'stuck';
+  /** What killed him, if he died: a creature's id, or `collapse`. */
+  killedBy: string | null;
   /** The floor the run ended on, from 0. */
   floor: number;
   turns: number;
@@ -85,7 +87,7 @@ export function playRun(seed: number, talismans: string[] = []): RunRecord {
   beginTurn(game);
 
   const record: RunRecord = {
-    seed, outcome: 'stuck', floor: 0, turns: 0, turnsOnFloor: [0], healthOnArrival: [1], lowest: 1, phaseLoss: [],
+    seed, outcome: 'stuck', killedBy: null, floor: 0, turns: 0, turnsOnFloor: [0], healthOnArrival: [1], lowest: 1, phaseLoss: [],
     decisions: 0, choices: 0, obvious: 0, empty: 0, engaged: 0, quiet: 0, crowd: 0,
     kills: { blow: 0, tile: 0, burst: 0, slam: 0, later: 0, thorns: 0, other: 0 }, played: {}, discarded: {}, picked: {}, skipped: 0,
     shoves: 0, allies: 0, deck: 0, talismans: [], coinsEarned: 0, coinsSpent: 0, bought: {},
@@ -137,6 +139,7 @@ export function playRun(seed: number, talismans: string[] = []): RunRecord {
   }
 
   record.outcome = state.phase === 'victory' ? 'won' : state.phase === 'defeat' ? 'died' : 'stuck';
+  record.killedBy = record.outcome === 'died' ? state.lastHitBy : null;
   record.floor = state.floor;
   record.turns = state.turn;
   record.played = { ...state.tally.cardsPlayed };

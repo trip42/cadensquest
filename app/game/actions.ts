@@ -60,6 +60,7 @@ import {
   enemies,
   entityAt,
   findCard,
+  freshGround,
   type Game,
   type GameState,
   gemsOf,
@@ -1791,6 +1792,7 @@ export function enterFloor(game: Game, floor: number): void {
   for (const layers of Object.values(state.auras)) for (const layer of layers) emptyMark(game, layer);
   state.floor = floor;
   world.setBounds(first, last);
+  state.ground = freshGround(first);
 
   const arrival = arrivalOn(world, floor);
   settleOn(self, arrival);
@@ -1830,7 +1832,11 @@ export function startOnFloor(game: Game, floor: number, chunk = 1): void {
   const { state, world } = game;
   enterFloor(game, floor);
   if (chunk > 1) {
-    const row = floorRows(floor).first + (chunk - 1) * CHUNK_ROWS + START_ROW;
+    const start = floorRows(floor).first + (chunk - 1) * CHUNK_ROWS;
+    const row = start + START_ROW;
+    // The chunks before it have gone, as they would have by now in a run.
+    state.ground = freshGround(start);
+    world.setBounds(start, floorRows(floor).last);
     const cols = Array.from({ length: world.width }, (_, col) => col).filter((col) => world.walkable(row, col));
     const onTrail = cols.filter((col) => surfaceKind(world.stackAt(row, col)) === 'trail');
     const choices = onTrail.length ? onTrail : cols;
@@ -1862,6 +1868,92 @@ function descend(game: Game): void {
   // whole run, so the new floor's first rows — and its zone — are progress.
   trackProgress(game);
   beginTurn(game);
+}
+
+/* ------------------------------ collapse -------------------------------- */
+
+/* The floor collapses behind the player, so standing still is not a plan: a
+   safe corner to cycle the deck in does not stay one. After a few turns'
+   grace (`collapseDelay`) the rows at its back edge crack, and fall as the
+   next turn begins: half of those behind him, or `collapseRows` if that is
+   more. So getting ahead never buys many turns of rest — the further ahead,
+   the faster it comes — and half never reaches him: only the minimum can
+   crack the ground he stands on. Whatever is on them
+   falls too, the player included — and that is the end of the run. It goes
+   on to the floor's last row: the fight at the end is on the clock as well.
+
+   Both numbers are stats, so a talisman or a boon can slow it. */
+
+/** How much of the ground behind the player cracks each turn, at least. */
+const COLLAPSE_SHARE = 0.5;
+
+/** What killed him, for the analytics and the ending, when the ground did. */
+export const COLLAPSE = 'collapse';
+
+/** The rows the player has been standing back from, or on, give way. */
+function dropGround(game: Game): void {
+  const { state, world } = game;
+  const { ground } = state;
+  if (!ground.cracked) return;
+  const from = ground.edge;
+  const to = from + ground.cracked - 1;
+  ground.edge = to + 1;
+  ground.cracked = 0;
+  world.setBounds(ground.edge, floorRows(state.floor).last);
+  cue(state, { type: 'collapse', from, to });
+
+  // Only the way off the floor must survive its ground.
+  const final = state.gates.find((gate) => gate.final);
+  let wayLost = false;
+  for (const entity of state.entities) {
+    if (entity.dead || entity.row > to) continue;
+    if (entity.id === final?.guardianId) wayLost = true;
+    fallAway(state, entity);
+  }
+  // The marks go with their tiles. Nobody is left on one to take its exit.
+  for (const [key, layers] of Object.entries(state.auras)) {
+    if (Number(key.split(',')[0]) > to) continue;
+    if (layers.some((layer) => layer.portal)) wayLost = true;
+    delete state.auras[key];
+  }
+  state.shops = state.shops.filter((shop) => shop.row > to);
+
+  /* A guardian that fell with the ground, or a portal that opened on tiles
+     that then went, would leave no way on. It opens where the guardian
+     first stood: the floor's last row, so the last to go. */
+  if (wayLost && final && final.row > to) openPortal(game, { row: final.row, col: final.col });
+}
+
+/* Down with the ground it stood on. Nobody's kill: an enemy takes what it
+   carried with it, coins and all, and does nothing as it falls. */
+function fallAway(state: GameState, entity: Entity): void {
+  const isPlayer = entity.id === state.playerId;
+  const { name } = entityDef(entity.defId);
+  entity.hp = 0;
+  entity.dead = true;
+  entity.path = [];
+  entity.intent = null;
+  setAnimation(entity, 'die');
+  if (isPlayer) state.lastHitBy = COLLAPSE;
+  if (entity.faction === 'ally') record(state, { type: 'ally_fell', ally: entity.defId, row: entity.row });
+  // Enemies left behind go without a word: he is rows away by then.
+  if (entity.faction !== 'enemy') {
+    cue(state, { type: 'fall', target: entity.id, side: entity.faction, cell: entityCell(entity), guardian: false, faded: !isPlayer });
+  }
+  noteNear(state, entity, `The ground goes from under ${name}.`);
+}
+
+/** The next rows to go crack, once the floor's grace is up. */
+function crackGround(state: GameState): void {
+  const { ground } = state;
+  ground.turns += 1;
+  if (ground.turns <= stat(state, 'collapseDelay')) return;
+  const fewest = stat(state, 'collapseRows');
+  if (fewest <= 0) return;
+  const behind = player(state).row - ground.edge;
+  const left = floorRows(state.floor).last - ground.edge + 1;
+  ground.cracked = Math.min(left, Math.max(fewest, Math.floor(behind * COLLAPSE_SHARE)));
+  if (ground.cracked && ground.edge === floorRows(state.floor).first) note(state, 'The ground behind you is cracking.');
 }
 
 /* ------------------------------ spawning -------------------------------- */
@@ -1907,7 +1999,7 @@ function placeGuardians(game: Game, chunkIndex: number): void {
   guardian.facing = -1;
   guardian.reward = rollDrop(state.rng, entityDef(guardian.defId).reward);
   state.entities.push(guardian);
-  state.gates.push({ row, guardianId: guardian.id, awake: false, final });
+  state.gates.push({ row, col, guardianId: guardian.id, awake: false, final });
 }
 
 /** Salt for the stream that chooses a chunk's guardian. */
@@ -1933,7 +2025,8 @@ export function ensureSpawns(game: Game): void {
   for (let index = from; index <= from + SPAWN_LOOKAHEAD; index += 1) {
     // Only the floor being played. A chunk of the next floor is left for
     // when the player gets there, not marked as spawned-with-nothing now.
-    if (!world.contains(index * CHUNK_ROWS)) continue;
+    // (Asked of its last row: its first may have fallen away already.)
+    if (!world.contains(index * CHUNK_ROWS + CHUNK_ROWS - 1)) continue;
     if (state.spawnedChunks.includes(index)) continue;
     state.spawnedChunks.push(index);
 
@@ -1980,6 +2073,10 @@ export function beginTurn(game: Game): void {
   state.phase = 'refresh';
   state.turn += 1;
   state.tally.turns = state.turn;
+  // First of all, the ground: what was cracked goes, and if he is still on
+  // it, so does he.
+  dropGround(game);
+  if (checkEnding(game)) return;
   // A new round: marks count down, and every tile may hit again; summons
   // with a lifetime count down too.
   ageAuras(game);
@@ -1987,6 +2084,7 @@ export function beginTurn(game: Game): void {
   ageSummons(state);
   ageBoons(state);
   ageTrails(state);
+  crackGround(state);
 
   const self = player(state);
   // Block from talismans replaces what was left, rather than adding to it —

@@ -93,6 +93,9 @@ export interface Trail {
  *  opens where it falls. */
 export interface Gate {
   row: number;
+  /** Where on that row it first stood. If the way down is lost with the
+   *  ground, it opens here instead. */
+  col: number;
   guardianId: string;
   /** A guardian keeps its post until it wakes: when the player comes within
    *  `GUARDIAN_WAKE_ROWS` of the end of the floor, or something hits or
@@ -101,6 +104,18 @@ export interface Gate {
   /** Holds the floor's last chunk: its fall opens the way down. A guardian
    *  of any other chunk is a sub-boss, and its fall opens nothing. */
   final: boolean;
+}
+
+/** How far the floor has collapsed. It goes from its back edge, some rows
+ *  each turn: they crack, and fall as the next turn begins with whoever is
+ *  still on them. */
+export interface Ground {
+  /** The first row still there. */
+  edge: number;
+  /** How many rows from the edge are cracked: the next to fall. */
+  cracked: number;
+  /** Turns begun on this floor. */
+  turns: number;
 }
 
 /** One effect of an enemy's card, waiting its turn in the enemy phase. */
@@ -194,6 +209,8 @@ export interface GameState {
    *  exist; the portal at its end leads to the next, and out of the last
    *  one wins the run. */
   floor: number;
+  /** How much of that floor has fallen away behind him. */
+  ground: Ground;
   /** Set when the player steps onto a portal; `tick` takes him down. */
   descending: boolean;
 
@@ -274,6 +291,13 @@ export function arrivalOn(world: World, floor: number): { row: number; col: numb
   return { row, col };
 }
 
+/** A floor just arrived on: all of it there, and none of it cracked. */
+export const freshGround = (edge: number): Ground => ({ edge, cracked: 0, turns: 0 });
+
+/** Is this row about to fall, as the next turn begins? */
+export const isCracked = (state: GameState, row: number): boolean =>
+  row >= state.ground.edge && row < state.ground.edge + state.ground.cracked;
+
 export function createGame(seed: number): Game {
   const world = new World(seed);
   const rng = createRng(seed ^ 0x9e3779b9);
@@ -321,6 +345,7 @@ export function createGame(seed: number): Game {
     boons: [],
     trails: [],
     floor: 0,
+    ground: freshGround(first),
     descending: false,
     queue: [],
     log: [],
