@@ -9,13 +9,13 @@ import { runVariant, seeds, writeReport } from './experiment';
 const { collapseRows, collapseDelay } = BASE_STATS;
 
 const variant = (rows: number, delay: number): Variant => ({
-  name: rows ? `at least ${rows} after ${delay} turns` : 'the floor holds',
+  name: rows ? `at least ${rows} after ${delay} turn${delay === 1 ? '' : 's'}` : 'the floor holds',
   note: rows ? `At least ${rows} rows crack a turn, from turn ${delay + 1} on a floor.` : 'No collapse, as before.',
   stats: [{ stat: 'collapseRows', add: rows - collapseRows }, { stat: 'collapseDelay', add: delay - collapseDelay }],
 });
 
 it('how fast the floor should go', () => {
-  const results = [[0, 3], [2, 3], [3, 2], [3, 3], [3, 5], [3, 8]]
+  const results = [[0, 1], [3, 1], [3, 3]]
     .map(([rows, delay]) => runVariant(variant(rows!, delay!), seeds()));
   const lines = results.map(({ variant: { name }, records }) => {
     const died = records.filter((run) => run.outcome === 'died');

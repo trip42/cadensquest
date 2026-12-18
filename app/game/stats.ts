@@ -58,7 +58,7 @@ export const BASE_STATS = {
    *  of it (`COLLAPSE_SHARE`). 0 and the ground holds. */
   collapseRows: 3,
   /** Turns on a floor before its first rows crack. */
-  collapseDelay: 3,
+  collapseDelay: 1,
 } as const;
 
 export type StatKey = keyof typeof BASE_STATS;

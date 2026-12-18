@@ -29,6 +29,8 @@ function quiet(): Game {
   resetUids();
   const game = createGame(4242);
   beginTurn(game);
+  // The floor holds: nobody here is going anywhere.
+  game.state.ground.turns = -Infinity;
   game.state.entities = [player(game.state)];
   game.state.gates = [];
   game.state.energy = 9;

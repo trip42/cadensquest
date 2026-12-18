@@ -1,7 +1,7 @@
 /* The floor collapsing behind the player: rows crack from its back edge,
    fall as the next turn begins, and take whatever is on them. */
 import { afterEach, describe, expect, it } from 'vitest';
-import { aurasAt, beginTurn, COLLAPSE, endPlayerPhase, enterFloor, movementRange, startOnFloor, tick } from '~/game/actions';
+import { aurasAt, beginTurn, COLLAPSE, endPlayerPhase, enterFloor, LASTING_ROWS, movementRange, startOnFloor, tick } from '~/game/actions';
 import { loadContent } from '~/game/content';
 import { entityCell } from '~/game/entities/types';
 import { CHUNK_ROWS, floorRows, gateRowOf } from '~/game/map/tiles';
@@ -145,15 +145,24 @@ describe('the ground behind him', () => {
     expect(state.shops).toEqual([]);
   });
 
-  it('goes on to the very last row, and no further', () => {
+  it('leaves the last nine rows of the floor for good, however long he stays', () => {
+    expect(LASTING_ROWS).toBe(9);
     const game = alone();
     const { last } = floorRows(0);
-    game.state.ground = { edge: last - 1, cracked: 0, turns: DELAY };
-    standOn(game, last);
+    const kept = last - 8;
+    // Two rows short of them: only those two crack, though three would.
+    game.state.ground = { edge: kept - 2, cracked: 0, turns: DELAY };
+    standOn(game, kept);
     beginTurn(game);
-    expect(game.state.ground).toMatchObject({ edge: last - 1, cracked: Math.min(ROWS, 2) });
-    beginTurn(game);
-    expect(game.state.phase).toBe('defeat');
+    expect(game.state.ground).toMatchObject({ edge: kept - 2, cracked: 2 });
+    for (let turn = 0; turn < 12; turn += 1) {
+      beginTurn(game);
+      game.state.entities = [player(game.state)];
+      expect(game.state.ground).toMatchObject({ edge: kept, cracked: 0 });
+    }
+    expect(game.state.phase).toBe('player');
+    expect(game.world.contains(kept - 1)).toBe(false);
+    expect(game.world.contains(kept)).toBe(true);
   });
 
   it('starts afresh on each floor', () => {
@@ -201,7 +210,7 @@ describe('the way down is never lost with the ground', () => {
     beginTurn(game);
     const gate = game.state.gates.find((item) => item.final)!;
     game.state.entities = game.state.entities.filter((entity) => entity.faction !== 'enemy' || entity.id === gate.guardianId);
-    game.state.ground = { edge: gateRowOf(0) - 8, cracked: ROWS, turns: DELAY + 1 };
+    game.state.ground = { edge: gateRowOf(0) - 8 - ROWS, cracked: ROWS, turns: DELAY + 1 };
     return game;
   }
   const portals = (game: Game) => Object.entries(game.state.auras).filter(([, layers]) => layers.some((layer) => layer.portal)).map(([key]) => key);

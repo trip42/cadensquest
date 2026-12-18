@@ -64,6 +64,8 @@ describe('the turn loop', () => {
   it('restores base movement at the start of every turn', () => {
     const game = createGame(808);
     beginTurn(game);
+    // The floor holds: he is going nowhere.
+    game.state.ground.turns = -Infinity;
     for (let turn = 0; turn < 3; turn += 1) {
       expect(game.state.movement).toBe(stat(game.state, 'movePerTurn'));
       game.state.movement = 0;

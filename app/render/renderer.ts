@@ -611,12 +611,13 @@ export class MapRenderer implements Stage {
       ctx.stroke();
     };
     ctx.lineJoin = 'miter';
-    // Hairlines: a faint lit lip under a dark split, so it reads on light
-    // ground and dark without shouting over what stands there.
-    ctx.lineWidth = 1;
+    // A faint lit lip under a dark split, so it reads on light ground and
+    // dark: two pixels wide on screen, whatever the map is scaled to.
+    const px = 1 / this.scale;
+    ctx.lineWidth = 2 * px;
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.2)';
-    trace(1);
-    ctx.strokeStyle = 'rgba(11, 11, 23, 0.6)';
+    trace(px);
+    ctx.strokeStyle = 'rgba(11, 11, 23, 0.5)';
     trace(0);
     ctx.restore();
   }

@@ -1879,13 +1879,17 @@ function descend(game: Game): void {
    more. So getting ahead never buys many turns of rest — the further ahead,
    the faster it comes — and half never reaches him: only the minimum can
    crack the ground he stands on. Whatever is on them
-   falls too, the player included — and that is the end of the run. It goes
-   on to the floor's last row: the fight at the end is on the clock as well.
+   falls too, the player included — and that is the end of the run. The
+   floor's last `LASTING_ROWS` never go: there is nowhere further on to
+   drive him, and the fight with its guardian needs ground to stand on.
 
    Both numbers are stats, so a talisman or a boon can slow it. */
 
 /** How much of the ground behind the player cracks each turn, at least. */
 const COLLAPSE_SHARE = 0.5;
+
+/** Rows at the end of every floor that never collapse. */
+export const LASTING_ROWS = 9;
 
 /** What killed him, for the analytics and the ending, when the ground did. */
 export const COLLAPSE = 'collapse';
@@ -1920,7 +1924,7 @@ function dropGround(game: Game): void {
 
   /* A guardian that fell with the ground, or a portal that opened on tiles
      that then went, would leave no way on. It opens where the guardian
-     first stood: the floor's last row, so the last to go. */
+     first stood: the floor's last row, which never goes. */
   if (wayLost && final && final.row > to) openPortal(game, { row: final.row, col: final.col });
 }
 
@@ -1951,7 +1955,8 @@ function crackGround(state: GameState): void {
   const fewest = stat(state, 'collapseRows');
   if (fewest <= 0) return;
   const behind = player(state).row - ground.edge;
-  const left = floorRows(state.floor).last - ground.edge + 1;
+  const left = floorRows(state.floor).last - LASTING_ROWS - ground.edge + 1;
+  if (left <= 0) return;
   ground.cracked = Math.min(left, Math.max(fewest, Math.floor(behind * COLLAPSE_SHARE)));
   if (ground.cracked && ground.edge === floorRows(state.floor).first) note(state, 'The ground behind you is cracking.');
 }
