@@ -114,6 +114,17 @@ export interface QueuedAction {
   commanded?: true;
 }
 
+/** A card part-way through, waiting while the player chooses cards to
+ *  discard: the effects still to come, and how it was played. */
+export interface PausedCard {
+  effects: Effect[];
+  target: { row: number; col: number } | null;
+  range: number;
+  x: number;
+  damageMul: number;
+  blockMul: number;
+}
+
 export interface GameState {
   seed: number;
   turn: number;
@@ -134,6 +145,12 @@ export interface GameState {
   hand: CardInstance[];
   drawPile: CardInstance[];
   discardPile: CardInstance[];
+  /** Cards the player has been made to discard and has yet to choose. Read
+   *  it through `discardsDue`, which knows how many he holds. Play holds
+   *  until they are chosen (`discardChosen`). */
+  mustDiscard: number;
+  /** The card whose Discard that was, its later effects waiting on it. */
+  paused: PausedCard | null;
 
   /** Treasures held, in the order they were won. */
   talismans: string[];
@@ -284,6 +301,8 @@ export function createGame(seed: number): Game {
     hand: [],
     drawPile: shuffle(rng, STARTING_DECK.map(makeCard)),
     discardPile: [],
+    mustDiscard: 0,
+    paused: null,
     talismans: [],
     pendingRewards: [],
     activeReward: null,
@@ -352,6 +371,11 @@ export const findCard = (
 export const gemsOf = (card: CardInstance): string[] => card.gems ?? [];
 
 /* ------------------------------ lookups ------------------------------- */
+
+/** How many cards the player must choose to discard now: what he owes, or
+ *  all he holds if that is fewer. */
+export const discardsDue = (state: GameState): number =>
+  Math.min(state.mustDiscard, state.hand.length);
 
 export const player = (state: GameState): Entity =>
   state.entities.find((entity) => entity.id === state.playerId)!;

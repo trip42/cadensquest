@@ -44,6 +44,8 @@ export const simpleEffectSchema = z.strictObject({
   amount: amountSchema,
   /** For a verb about one aura type (Prolong, Pulse): which. */
   aura: idSchema.optional(),
+  /** For Discard: at random, rather than chosen by the player. */
+  random: z.boolean().optional(),
 });
 
 const colourSchema = z.string().regex(/^#[0-9a-fA-F]{6}$/, 'a colour like #d9544d');

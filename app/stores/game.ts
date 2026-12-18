@@ -29,6 +29,7 @@ import {
   currentShop,
   shopAt,
   shopPrice,
+  discardChosen,
   discardForMovement,
   endPlayerPhase,
   handMovementValue,
@@ -65,6 +66,7 @@ import { describeModifier } from '~/game/stats';
 import {
   allies,
   createGame,
+  discardsDue,
   enemies,
   entityAt,
   type Game,
@@ -234,6 +236,9 @@ export interface GameView {
   drawCount: number;
   discardCount: number;
   hand: HandCardView[];
+  /** Cards an effect is making the player discard, for him to choose: how
+   *  many. 0 when there is nothing to choose. */
+  mustDiscard: number;
   /** What the whole hand is worth if traded in for movement. */
   handMovement: number;
   log: string[];
@@ -334,6 +339,7 @@ export const useGameStore = defineStore('game', () => {
         nowShort: nowOf(state, card, 'short'),
         text: handText(state, cardDef(card.defId), card),
       })),
+      mustDiscard: state.phase === 'player' ? discardsDue(state) : 0,
       handMovement: handMovementValue(state),
       log: state.log.slice(-6).reverse(),
       busy: isBusy(state),
@@ -423,7 +429,7 @@ export const useGameStore = defineStore('game', () => {
       state.talismans.join(','),
       state.activeReward ? state.activeReward.reward.kind : '',
       state.pendingRewards.length,
-      state.coins, state.shopOpen ? 1 : 0, state.removalsBought,
+      state.mustDiscard, state.coins, state.shopOpen ? 1 : 0, state.removalsBought,
       (currentShop(state)?.items ?? []).map((item) => (item.sold ? 1 : 0)).join(''),
     ].join('|');
   };
@@ -458,6 +464,7 @@ export const useGameStore = defineStore('game', () => {
     if (!force && next === signature) return;
     signature = next;
     view.value = snapshot(game);
+    trackGivingUp(view.value);
     pushHighlights();
   }
 
@@ -468,7 +475,8 @@ export const useGameStore = defineStore('game', () => {
     const highlights = new Map<string, HighlightKind>();
     const { state } = game;
 
-    if (state.phase === 'player' && !isBusy(state)) {
+    // While he chooses what to discard, there is nowhere to go.
+    if (state.phase === 'player' && !isBusy(state) && !discardsDue(state)) {
       if (selectedUid.value) {
         const def = cardDef(
           state.hand.find((card) => card.uid === selectedUid.value)?.defId ?? 'strike',
@@ -529,6 +537,7 @@ export const useGameStore = defineStore('game', () => {
     dwellFrom = null;
     announce.value = null;
     looking.value = null;
+    givingUp.value = [];
     beginTurn(game);
     // A zone first: it moves the run to another floor, and anything else
     // tried is arranged there.
@@ -775,7 +784,7 @@ export const useGameStore = defineStore('game', () => {
     const { state } = game;
     // Could anything have happened? If so and nothing did, say no — but not
     // for a click on his own tile, which asks for nothing.
-    const ready = !isBusy(state) && !state.activeReward;
+    const ready = !isBusy(state) && !state.activeReward && !discardsDue(state);
     const self = player(state);
     const own = cell.row === self.row && cell.col === self.col;
     let done: boolean;
@@ -816,6 +825,51 @@ export const useGameStore = defineStore('game', () => {
       departed.set(uid, 'discarded');
       if (selectedUid.value === uid) selectedUid.value = null;
     }
+    sync(true);
+  }
+
+  /* Cards an effect makes him discard, chosen in the hand: picked here,
+     and nothing reaches the rules until he confirms. */
+  const givingUp = ref<string[]>([]);
+
+  /** Keep the picks to cards still held, and to a choice still asked for.
+   *  Owing the whole hand is no choice: it comes up already picked, and
+   *  only wants confirming. */
+  function trackGivingUp(now: GameView): void {
+    const held = now.hand.map((card) => card.uid);
+    if (!now.mustDiscard) {
+      if (givingUp.value.length) givingUp.value = [];
+      return;
+    }
+    selectedUid.value = null;
+    givingUp.value = now.mustDiscard >= held.length
+      ? held
+      : givingUp.value.filter((uid) => held.includes(uid)).slice(0, now.mustDiscard);
+  }
+
+  /** Pick a card to discard, or put it back. With as many picked as are
+   *  owed, another takes the place of the first. */
+  function toggleGiveUp(uid: string): void {
+    const due = view.value?.mustDiscard ?? 0;
+    if (!due || !view.value?.hand.some((card) => card.uid === uid)) return;
+    // The whole hand goes: there is nothing to put back.
+    if (due >= view.value.hand.length) return;
+    const picked = givingUp.value.filter((item) => item !== uid);
+    if (picked.length === givingUp.value.length) picked.push(uid);
+    givingUp.value = picked.slice(-due);
+    sfx.play('card', { rate: 1.2, volume: 0.35 });
+  }
+
+  /** Discard the cards picked. */
+  function confirmGiveUp(): void {
+    if (!game) return;
+    const picked = [...givingUp.value];
+    if (!discardChosen(game, picked)) {
+      sfx.play('deny', { volume: 0.7 });
+      return;
+    }
+    for (const uid of picked) departed.set(uid, 'discarded');
+    givingUp.value = [];
     sync(true);
   }
 
@@ -901,6 +955,7 @@ export const useGameStore = defineStore('game', () => {
 
   function endPhase(): void {
     if (!game) return;
+    if (discardsDue(game.state)) return;
     selectedUid.value = null;
     sfx.play('click');
     endPlayerPhase(game);
@@ -1000,7 +1055,7 @@ export const useGameStore = defineStore('game', () => {
   return {
     view, selected, selectedUid, hoverCell, enemyTip, tileTip, run, announce, screen, showTitle, nextTitleZone,
     start, attach, detach, frame,
-    select, commitCell, hover, pickAt, discard, discardAll, endPhase,
+    select, commitCell, hover, pickAt, discard, discardAll, endPhase, givingUp, toggleGiveUp, confirmGiveUp,
     chooseCard, socketGem, removeCard, takeTalisman, skip, buy, leave, enterShop,
     looking, lookAt, release,
     soundOn, toggleSound, setFlatten, setShorten, howLeft,

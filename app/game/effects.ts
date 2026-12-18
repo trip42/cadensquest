@@ -31,6 +31,9 @@ export type EffectKind =
   | 'movement'
   | 'energy'
   | 'draw'
+  /** Cards out of the player's hand and onto the discard pile, for no
+   *  movement: the player chooses which, or with `random` the dice do. */
+  | 'discard'
   | 'step'
   | 'heal'
   /** Walk up to the amount in tiles toward the opponent, stopping as soon
@@ -101,6 +104,9 @@ export interface SimpleEffect {
   amount: Amount;
   /** For a verb about one aura type (Prolong, Pulse): which. */
   aura?: string;
+  /** For Discard: the cards are taken at random. Left out, the player
+   *  chooses them. */
+  random?: boolean;
 }
 
 /* Aura: mark a tile so that whoever is on it gets these effects, for a
@@ -274,7 +280,8 @@ export const canGoInLater = (kind: string): boolean =>
  *  before it lands ("Fire X" keeps its X). */
 export function fixAmounts(effect: Effect, values: AmountValues): Effect {
   const fix = (amount: Amount): number => amountOf(amount, values);
-  const fixSimple = (inner: SimpleEffect): SimpleEffect => ({ kind: inner.kind, amount: fix(inner.amount) });
+  // Everything else it says — which aura, at random — stays as it was.
+  const fixSimple = (inner: SimpleEffect): SimpleEffect => ({ ...inner, amount: fix(inner.amount) });
   const fixMark = (mark: AuraEffect): AuraEffect => ({
     ...mark,
     rounds: fix(mark.rounds),
@@ -302,6 +309,8 @@ export const isTrail = (effect: Effect): effect is TrailEffect => effect.kind ==
 export interface TileEffect {
   kind: EffectKind;
   amount: number;
+  /** For Discard: at random, rather than chosen. */
+  random?: boolean;
 }
 
 /** Where each value comes from, for the editor and the validator. `enemy`
@@ -363,6 +372,7 @@ export function stepValues(values: AmountValues, kind: EffectKind, amount: numbe
     case 'power': values.power += amount; break;
     case 'losePower': values.power = Math.max(0, values.power - amount); break;
     case 'draw': values.hand += amount; break;
+    case 'discard': values.hand = Math.max(0, values.hand - amount); break;
     default: break;
   }
 }
@@ -403,6 +413,7 @@ const NOW_SHORT: Partial<Record<EffectKind, (n: number, aura?: string) => string
   heal: (n) => `+${n} HP`,
   energy: (n) => `+${n} EN`,
   draw: (n) => `DRAW ${n}`,
+  discard: (n) => `DISC ${n}`,
   movement: (n) => `+${n} MOVE`,
   power: (n) => `+${n} POW`,
   losePower: (n) => `−${n} POW`,
@@ -424,6 +435,7 @@ const NOW_LABELS: Partial<Record<EffectKind, (n: number, aura?: string) => strin
   heal: (n) => `heal ${n}`,
   energy: (n) => `+${n} energy`,
   draw: (n) => `draw ${n}`,
+  discard: (n) => `discard ${n}`,
   movement: (n) => `+${n} move`,
   power: (n) => `+${n} power`,
   losePower: (n) => `−${n} power`,
@@ -529,6 +541,7 @@ export const EFFECT_INFO: Record<EffectKind, { label: string; help: string; play
   movement: { label: 'Movement', help: 'Gain this many steps this turn.', player: true, enemy: false, tile: true },
   energy: { label: 'Energy', help: 'Gain this much energy this turn.', player: true, enemy: false, tile: true },
   draw: { label: 'Draw', help: 'Draw this many cards.', player: true, enemy: false, tile: true },
+  discard: { label: 'Discard', help: 'Lose this many cards from your hand to the discard pile, for no movement. You choose which — the rest of the card waits until you have — or they go at random.', player: true, enemy: false, tile: true },
   step: { label: 'Leap', help: 'Jump to the targeted square. The number is unused.', player: true, enemy: false, tile: false },
   advance: { label: 'Advance', help: 'Walk up to this many tiles toward the nearest foe, stopping once in range.', player: false, enemy: true, tile: false },
   tame: { label: 'Tame', help: 'Turn the targeted enemy to your side if its health is this much or less. Not guardians; only while you have room for another ally.', player: true, enemy: false, tile: false },
@@ -617,6 +630,9 @@ export function describeAmount(amount: Amount, owner = 'your'): string {
 }
 
 /** Human-readable summary of an effect, for talisman lines and previews. */
+/** "discard 2", or "discard 2 at random". */
+const discardText = (n: string, random?: boolean): string => `discard ${n}${random ? ' at random' : ''}`;
+
 /** How a tile's effect reads, from the point of view of whoever is on it:
  *  "take 3 damage", "gain 4 block". */
 export function describeTileEffect(effect: SimpleEffect | TileEffect): string {
@@ -631,6 +647,7 @@ export function describeTileEffect(effect: SimpleEffect | TileEffect): string {
     case 'losePower': return `lose ${n} power`;
     case 'energy': return `gain ${n} energy`;
     case 'draw': return `draw ${n}`;
+    case 'discard': return discardText(n, effect.random);
     case 'movement': return `gain ${n} movement`;
     default: return `${effect.kind} ${n}`;
   }
@@ -691,6 +708,7 @@ export function describeEffect(effect: Effect): string {
     case 'movement': return scaled ? `gain movement equal to ${n}` : `gain ${n} movement`;
     case 'energy': return scaled ? `gain energy equal to ${n}` : `gain ${n} energy`;
     case 'draw': return scaled ? `draw cards equal to ${n}` : `draw ${n}`;
+    case 'discard': return scaled ? discardText(`cards equal to ${n}`, effect.random) : discardText(n, effect.random);
     case 'heal': return scaled ? `heal equal to ${n}` : `heal ${n}`;
     case 'step': return 'leap';
     case 'advance': return scaled ? `advance up to ${n}` : `advance ${n}`;

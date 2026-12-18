@@ -57,6 +57,21 @@ const handVars = computed(() => ({
   '--gaps': String(Math.max(1, cards.value.length - 1)),
 }));
 
+/* ------------------------------ made to discard ------------------------- */
+
+/* A card, or a tile, can make him discard cards he chooses. They are chosen
+   here, in the hand: a click picks a card and stamps it, and nothing goes
+   until he confirms. Playing, aiming and discarding for movement are all
+   off until then. */
+const due = computed(() => store.view?.mustDiscard ?? 0);
+const picked = computed(() => cards.value.filter((card) => store.givingUp.includes(card.uid)));
+const toPick = computed(() => due.value - picked.value.length);
+/** Owing every card he holds: nothing to choose, only to confirm. */
+const wholeHand = computed(() => due.value > 0 && due.value >= cards.value.length);
+const confirmLabel = computed(() => (picked.value.length === 1
+  ? `✕ DISCARD ${picked.value[0]!.def.name}`
+  : `✕ DISCARD ${picked.value.length} CARDS`));
+
 /* A flick for each card dealt, in step with the deal's stagger. One
    argument, so Vue still times the transition from the CSS. */
 function onDeal(el: Element): void {
@@ -74,6 +89,10 @@ function onLeave(el: Element): void {
 /* ------------------------------ dragging ------------------------------- */
 
 function onPointerDown(event: PointerEvent, uid: string, needsTarget: boolean): void {
+  if (due.value) {
+    store.toggleGiveUp(uid);
+    return;
+  }
   const card = cards.value.find((item) => item.uid === uid);
   if (!card?.playable) return;
 
@@ -111,6 +130,15 @@ function onPointerUp(event: PointerEvent): void {
   <!-- One root element, so the class the page puts on <HandBar> lands
        somewhere: a fragment root cannot inherit it. -->
   <div class="hand-wrap">
+    <section v-if="due" class="owed panel" aria-live="polite">
+      <p class="owed-what">
+        <strong>{{ wholeHand ? 'Discard your hand' : due === 1 ? 'Discard a card' : `Discard ${due} cards` }}</strong>
+        <span>{{ wholeHand ? 'There is nothing else to give up' : toPick ? `Choose ${toPick}${picked.length ? ' more' : ''} from your hand` : 'Click a card to change your mind' }}</span>
+      </p>
+      <button class="px-button is-red owed-confirm" type="button" :disabled="toPick > 0" @click="store.confirmGiveUp()">
+        {{ toPick > 0 ? `${picked.length}/${due} CHOSEN` : confirmLabel }}
+      </button>
+    </section>
     <TransitionGroup tag="div" name="deal" class="hand" :style="handVars" @enter="onDeal" @before-leave="onLeave">
       <div
         v-for="(card, index) in cards"
@@ -133,7 +161,9 @@ function onPointerUp(event: PointerEvent): void {
         <GameCard
           class="card"
           :class="{
-            'is-playable': card.playable,
+            'is-playable': card.playable || due > 0,
+            'is-owed': due > 0,
+            'is-given-up': store.givingUp.includes(card.uid),
             'is-selected': store.selectedUid === card.uid,
             'is-dragging': draggingUid === card.uid,
           }"
@@ -149,8 +179,10 @@ function onPointerUp(event: PointerEvent): void {
           @pointercancel="draggingUid = null"
         />
 
+        <span v-if="store.givingUp.includes(card.uid)" class="stamp" aria-hidden="true">✕ DISCARD</span>
+
         <button
-          v-if="hovered === index"
+          v-if="hovered === index && !due"
           class="discard"
           type="button"
           @click="store.discard(card.uid)"
@@ -231,6 +263,49 @@ function onPointerUp(event: PointerEvent): void {
 }
 .card.is-selected { outline: 3px solid var(--px-yellow); outline-offset: 2px; }
 .card.is-dragging { opacity: 0.4; }
+
+/* Choosing what to discard: the cards picked stand up out of the hand in
+   red, stamped with what will happen to them. */
+.card.is-owed { cursor: pointer; }
+.card.is-given-up {
+  transform: translate(var(--shift, 0px), calc(var(--drop) - 30px));
+  outline: 3px solid var(--px-red);
+  outline-offset: 2px;
+}
+/* The face alone is dimmed, so the red round it stays red. */
+.card.is-given-up :deep(.face) { filter: grayscale(0.6) brightness(0.8); }
+/* Over its left side: the right is under the next card. */
+.stamp {
+  position: absolute;
+  top: 40%;
+  left: -2px;
+  transform: translate(var(--shift, 0px), calc(var(--drop) - 30px));
+  padding: 2px 4px;
+  background: var(--px-red);
+  color: var(--px-text);
+  border: 3px solid var(--px-ink);
+  font-size: 12px;
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 6;
+}
+.slot.is-focused .stamp { transform: translate(var(--shift, 0px), calc(var(--drop) - 46px)); }
+
+.owed {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  width: max-content;
+  max-width: 100%;
+  margin: 0 auto 20px;
+  padding: 10px 14px;
+  box-shadow: inset 0 0 0 3px var(--px-red), 4px 4px 0 var(--px-ink);
+}
+.owed-what { display: grid; gap: 4px; margin: 0; font-size: 12px; color: var(--px-soft); }
+.owed-what strong { color: var(--px-red); font-size: 16px; font-weight: 400; }
+.owed-confirm { min-width: 190px; }
 
 .discard {
   position: absolute;

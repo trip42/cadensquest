@@ -662,7 +662,7 @@ card is data; a new verb or shape is code (checklists at the end).
 from `EFFECT_INFO`: `damage`, `block`, `loseBlock`, `heal`, `power`,
 `losePower`, `thorns`, `movement`, `energy`, `draw`, `step` (Leap),
 `advance`, `tame`, `mend`, `push` (Knockback), `pull`, `prolong`, `pulse`,
-`echo`, `command`.
+`echo`, `command`, `discard`.
 **Aura** is `{ kind: "aura", rounds, type, effects: [simple...],
 enter?, exit?, radius? }`, `type` naming an aura type (see **Aura
 types**).
@@ -889,6 +889,34 @@ this turn each happen twice (`state.echo`, cleared by the refresh). In
 `playCard` the whole card resolves twice, its gems too; X is spent once and
 both times read the same X; `cardPlayed` triggers fire once. The hand's
 live numbers do not show the doubling.
+
+**Discard.** `discard` N (the player's only; it may go on a tile, in a
+burst or in a Later) takes N cards out of his hand to the discard pile,
+**for no movement**: a price, or a way to sift a hand. Two modes:
+
+- **`"random": true`**: they go at once, by `state.rng`. Only Discard may
+  carry `random`; the validator refuses it on anything else.
+- **Otherwise he chooses.** What he owes waits in `state.mustDiscard`, and
+  `holding()` holds play until `discardChosen` is given exactly that many.
+  Read it through `discardsDue`, which caps it at the cards he holds, so an
+  empty hand owes nothing and later draws are never owed.
+- **The rest of the card waits.** `carryOut` plays a card's effects (its
+  gems' too, twice if echoed) and stops wherever a choice is owed, leaving
+  what is left in `state.paused`; `resumeCard` goes on from there. So
+  "discard 2, then block equal to your hand" counts the smaller hand.
+  `cardPlayed` triggers fire once, at the very end. A leap through a portal
+  does not go down until the choice is made.
+- **Owed outside his phase** (a Later, an `enemyDefeated` trigger in the
+  enemies' turn), it comes up as his next phase begins, after the draw.
+- **On screen** he chooses in the hand itself (`HandBar`): a click stamps a
+  card, and nothing goes until he confirms. Owing the whole hand comes up
+  already picked and only wants confirming. The picks live in the store
+  (`givingUp`), never in the rules.
+
+An effect's extra fields (`aura`, `random`) have to survive `fixAmounts`
+and the places that fix a mark's, trail's or burst's amounts: spread the
+effect, don't rebuild it as `{ kind, amount }`. Prolong in a Later once
+lost its aura that way and did nothing.
 
 **Later, and power that lasts.** A Later's effects land on whoever played
 it `rounds` rounds from now, as if it played them itself then — **aiming at

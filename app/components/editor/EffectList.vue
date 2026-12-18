@@ -69,6 +69,11 @@ function syncAura(effect: { kind: string; aura?: string }): void {
   if (auraVerb(effect)) effect.aura ??= firstAura();
   else delete effect.aura;
 }
+/** Only a Discard says how its cards are picked: chosen, unless at random. */
+function setRandom(effect: { random?: boolean }, random: boolean): void {
+  if (random) effect.random = true;
+  else delete effect.random;
+}
 /** A boon of an aura stat names its aura; one of any other stat does not. */
 function setBoonStat(effect: { stat: string; aura?: string }, stat: string): void {
   effect.stat = stat;
@@ -132,6 +137,7 @@ function setKind(index: number, kind: string): void {
   } else {
     current.kind = kind as EffectKind;
     syncAura(current as { kind: string; aura?: string });
+    if (kind !== 'discard') setRandom(current as { random?: boolean }, false);
   }
 }
 
@@ -259,6 +265,13 @@ function move(index: number, by: number): void {
           </template>
         </span>
       </template>
+      <span v-else-if="effect.kind === 'discard'" class="aura-head">
+        <EditorAmountInput :effect="effect" :side="side" />
+        <select :value="effect.random ? 'random' : 'chosen'" aria-label="Which cards" @change="setRandom(effect, ($event.target as HTMLSelectElement).value === 'random')">
+          <option value="chosen">cards the player chooses</option>
+          <option value="random">cards at random</option>
+        </select>
+      </span>
       <EditorAmountInput v-else-if="effect.kind !== 'step'" :effect="effect" :side="side" />
       <span v-else class="effect-note">uses the card's range</span>
       <template v-if="auraVerb(effect)">

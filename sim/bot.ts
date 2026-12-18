@@ -13,7 +13,7 @@
    far to walk, what to take from a reward. Nothing in the rules is bent. */
 
 import {
-  amountValues, buyShopItem, canPlay, chooseCardReward, discardForMovement, endPlayerPhase, gemTargets, isBusy, isValidTarget, layerEffects,
+  amountValues, buyShopItem, canPlay, chooseCardReward, discardChosen, discardForMovement, endPlayerPhase, gemTargets, isBusy, isValidTarget, layerEffects,
   currentShop, leaveShop, shopPrice,
   movePlayerTo, playCard, playerMoveOptions, removeCardReward, skipReward, socketGemReward, takeTalismanReward, aurasAt, tick,
 } from '../app/game/actions';
@@ -26,7 +26,7 @@ import { type Cell, cellDistance, reachable } from '../app/game/map/navigation';
 import { gateRowOf } from '../app/game/map/tiles';
 import { priceOf } from '../app/game/shop';
 import { resolveStat } from '../app/game/stats';
-import { allies, enemies, type Game, type GameState, gemsOf, player, stat } from '../app/game/state';
+import { allies, discardsDue, enemies, type Game, type GameState, gemsOf, player, stat } from '../app/game/state';
 import { cardWorth } from './synergy';
 
 /** Seconds per tick when fast-forwarding animations. */
@@ -237,9 +237,27 @@ export function cloneGame(game: Game): Game {
   return { state: structuredClone(game.state), world };
 }
 
-/** Let whatever is moving finish moving. */
+/** Choose what a card makes it discard: what it can least use now — cards
+ *  it cannot afford, then the least rare. */
+function chooseDiscards(game: Game): void {
+  const { state } = game;
+  const rank = { starter: 0, normal: 1, rare: 2, mythic: 3 } as const;
+  const affordable = (def: ReturnType<typeof cardDef>) => def.cost === 'X' || def.cost <= state.energy;
+  // A card may ask again as it carries on: at most once for each effect.
+  for (let i = 0; i < 20 && state.phase === 'player' && discardsDue(state); i += 1) {
+    const uids = state.hand
+      .map((card) => ({ uid: card.uid, def: gemmedDef(cardDef(card.defId), card) }))
+      .sort((a, b) => Number(affordable(a.def)) - Number(affordable(b.def)) || rank[a.def.rarity] - rank[b.def.rarity])
+      .slice(0, discardsDue(state))
+      .map((card) => card.uid);
+    discardChosen(game, uids);
+  }
+}
+
+/** Let whatever is moving finish moving, and settle any discard asked for. */
 export function settle(game: Game): void {
   const { state } = game;
+  chooseDiscards(game);
   // An ally acting at the player's command plays out in his phase, too.
   for (let i = 0; i < 400 && (isBusy(state) || state.queue.length) && state.phase === 'player'; i += 1) tick(game, STEP);
   // A won reward is brought up by the clock once things are quiet.
@@ -580,6 +598,10 @@ export function playTurn(game: Game, random: () => number, hooks: BotHooks = {})
     if (state.phase !== 'player' || state.turn !== turn) break;
     if (state.shopOpen) {
       shop(game);
+      continue;
+    }
+    if (discardsDue(state)) {
+      settle(game);
       continue;
     }
     if (state.activeReward) {

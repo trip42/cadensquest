@@ -104,6 +104,15 @@ import { statName } from '~/game/stats';
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
+/** What is discarded: "a card", "2 cards", "a card at random", "cards equal
+ *  to your power". */
+function discarded(effect: SimpleData | AuraData['effects'][number], owner = 'your'): string {
+  const amount = effect.amount as Amount;
+  const n = describeAmount(amount, owner);
+  const what = isScaled(amount) && amount.of !== 'x' ? `cards equal to ${n}` : n === '1' ? 'a card' : `${n} cards`;
+  return `${what}${effect.random ? ' at random' : ''}`;
+}
+
 /** "all your block" reads better than "block equal to your block". */
 const isAllOf = (amount: Amount, of: string) =>
   isScaled(amount) && amount.of === of && (amount.times ?? 1) === 1 && !amount.plus;
@@ -123,6 +132,7 @@ function tilePhrase(tiles: AuraData['effects'], owner: string): string {
       case 'losePower': return isAllOf(tile.amount as Amount, 'power') ? `loses all ${owner} power` : `loses ${n} power`;
       case 'energy': return `gains ${n} energy`;
       case 'draw': return `draws ${n}`;
+      case 'discard': return `discards ${discarded(tile, owner)}`;
       case 'movement': return `gains ${n} movement`;
       default: return `${tile.kind} ${n}`;
     }
@@ -212,6 +222,7 @@ function laterPhrase(effect: LaterData, nameOf: NameOf = byId): string {
       case 'losePower': return isAllOf(inner.amount as Amount, 'power') ? 'lose all your power' : `lose ${n} power`;
       case 'energy': return `gain ${n} energy`;
       case 'draw': return `draw ${n}`;
+      case 'discard': return `discard ${discarded(inner)}`;
       case 'movement': return `gain ${n} steps`;
       default: return `${inner.kind} ${n}`;
     }
@@ -251,6 +262,7 @@ function playerPhrase(
 
 function simplePlayerPhrase(effect: SimpleData, range: number): string {
   const amount = effect.amount as Amount;
+  if (effect.kind === 'discard') return `discard ${discarded(effect)}`;
   const target = range <= 1 ? 'an adjacent enemy' : `an enemy within ${range}`;
   // X reads like a number, the way cards print it: "Deal X damage".
   if (isScaled(amount) && amount.of === 'x') {

@@ -54,6 +54,7 @@ import { liveText, NO_BONUSES, type TextPart } from './text';
 import {
   arrivalOn,
   allies,
+  discardsDue,
   type Boon,
   nextUid,
   enemies,
@@ -68,6 +69,7 @@ import {
   note,
   player,
   type AuraLayer,
+  type PausedCard,
   type QueuedAction,
   stat,
   syncStats,
@@ -175,6 +177,53 @@ function drawOne(state: GameState): void {
 
 export function drawCards(state: GameState, count: number): void {
   for (let i = 0; i < count; i += 1) drawOne(state);
+}
+
+/* ------------------------------ discarding ------------------------------ */
+
+/* Discard, as an effect: cards out of the player's hand for no movement —
+   a price, or a way to sift a hand. At random they go at once. Otherwise he
+   chooses: what he owes waits in `mustDiscard` and play holds until
+   `discardChosen` settles it. Never more than he holds at that moment, so
+   nothing is owed from cards drawn later. Owed outside his own phase, it
+   comes up as his next one begins. */
+function makeDiscard(state: GameState, count: number, random = false): void {
+  if (count <= 0 || !state.hand.length) return;
+  if (!random) {
+    state.mustDiscard = Math.min(state.mustDiscard + count, state.hand.length);
+    return;
+  }
+  const gone: CardInstance[] = [];
+  const left = [...state.hand];
+  while (gone.length < count && left.length) gone.push(...left.splice(nextInt(state.rng, left.length), 1));
+  loseCards(state, gone, 'chance');
+}
+
+/** These cards leave the hand for the discard pile, made to by an effect. */
+function loseCards(state: GameState, cards: readonly CardInstance[], by: 'choice' | 'chance'): void {
+  state.hand = state.hand.filter((card) => !cards.includes(card));
+  state.discardPile.push(...cards);
+  state.mustDiscard = discardsDue(state);
+  for (const card of cards) {
+    const def = cardDef(card.defId);
+    record(state, { type: 'card_discarded', card: def.id, rarity: def.rarity, movement: 0, bulk: false, by });
+  }
+  const names = cards.map((card) => cardDef(card.defId).name).join(', ');
+  note(state, by === 'chance' ? `Lost at random: ${names}.` : `Discarded ${names}.`);
+  cue(state, { type: 'discard', count: cards.length });
+}
+
+/** The player's choice of what to discard: exactly as many as he owes. The
+ *  card that asked for it then carries on. */
+export function discardChosen(game: Game, uids: readonly string[]): boolean {
+  const { state } = game;
+  const due = discardsDue(state);
+  const cards = state.hand.filter((card) => uids.includes(card.uid));
+  if (state.phase !== 'player' || !due || uids.length !== due || cards.length !== due) return false;
+  state.mustDiscard = 0;
+  loseCards(state, cards, 'choice');
+  resumeCard(game);
+  return true;
 }
 
 /** How a blow arrived, and from whom — credited with a kill, and cued so
@@ -362,7 +411,7 @@ function landOn(game: Game, actor: Entity, effects: readonly Effect[], dying = f
     if (isSimple(effect) && EFFECT_INFO[effect.kind].tile) {
       if (dying) continue;
       // Fixed when played, so already a number.
-      applyTo(game, actor, [{ kind: effect.kind, amount: effect.amount as number }], 'later', actor);
+      applyTo(game, actor, [{ ...effect, amount: effect.amount as number }], 'later', actor);
       continue;
     }
     const underfoot = isAura(effect) || isArea(effect);
@@ -425,7 +474,7 @@ function startTrail(game: Game, effect: TrailEffect, play: Play): void {
   if (rounds <= 0) return;
   const fix = (list: AuraEffect['effects']) => list.map((tile) => {
     const amount = amountOf(tile.amount, values);
-    return { kind: tile.kind, amount: tile.kind === 'damage' ? scaled(amount, play.damageMul) : amount };
+    return { ...tile, amount: tile.kind === 'damage' ? scaled(amount, play.damageMul) : amount };
   });
   const { radius: _, ...mark } = effect.mark;
   state.trails.push({
@@ -737,7 +786,7 @@ function markTile(game: Game, effect: AuraEffect, play: Play): void {
   // A gem's multiplier reaches the fire the card lights, too.
   const fix = (list: AuraEffect['effects']) => list.map((tile) => {
     const amount = amountOf(tile.amount, values);
-    return { kind: tile.kind, amount: tile.kind === 'damage' ? scaled(amount, play.damageMul) : amount };
+    return { ...tile, amount: tile.kind === 'damage' ? scaled(amount, play.damageMul) : amount };
   });
   const effects = fix(effect.effects);
   const enter = effect.enter?.length ? fix(effect.enter) : undefined;
@@ -1012,7 +1061,7 @@ function applyTo(
 ): void {
   const { state } = game;
   const isPlayer = entity.id === state.playerId;
-  for (const { kind, amount } of effects) {
+  for (const { kind, amount, random } of effects) {
     if (entity.dead) return;
     switch (kind) {
       case 'damage': dealDamage(game, entity, amount, { source, via }); break;
@@ -1024,6 +1073,7 @@ function applyTo(
       case 'losePower': losePower(state, entity, amount); break;
       case 'energy': if (isPlayer) state.energy += amount; break;
       case 'draw': if (isPlayer) drawCards(state, amount); break;
+      case 'discard': if (isPlayer) makeDiscard(state, amount, random); break;
       case 'movement': if (isPlayer) state.movement += amount; break;
       default: break;
     }
@@ -1080,8 +1130,8 @@ function burst(game: Game, effect: AreaEffect, play: Play): void {
       return { later: true, rounds: fixed.rounds as number, effects: fixed.effects };
     }
     const amount = amountOf(inner.amount, values);
-    if (inner.kind === 'block') return { kind: inner.kind, amount: scaled(amount, play.blockMul) };
-    return { kind: inner.kind, amount: inner.kind === 'damage' ? scaled(amount + bonus + (readsPower(inner.amount) ? 0 : actor.power), play.damageMul) : amount };
+    if (inner.kind === 'block') return { ...inner, amount: scaled(amount, play.blockMul) };
+    return { ...inner, amount: inner.kind === 'damage' ? scaled(amount + bonus + (readsPower(inner.amount) ? 0 : actor.power), play.damageMul) : amount };
   });
 
   // Who is caught is decided before anything lands, so a creature killed
@@ -1355,6 +1405,9 @@ function resolveEffect(game: Game, effect: Effect, play: Play): void {
     case 'draw':
       if (isPlayer) drawCards(state, amount);
       break;
+    case 'discard':
+      if (isPlayer) makeDiscard(state, amount, effect.random);
+      break;
     case 'step':
       // A leap: straight to the cell, no path, no movement spent.
       if (isPlayer && target) {
@@ -1615,21 +1668,43 @@ export function playCard(game: Game, uid: string, target: Cell | null = null): b
   }
   // X was spent once, above, and both times read the same X.
   const mods = gemMods(card);
-  const play: Play = { actor: self, target, range: def.range, x: spent, damageMul: mods.damage, blockMul: mods.block };
-  for (let n = 0; n < times; n += 1) {
-    for (const effect of def.effects) resolveEffect(game, effect, play);
-    // Gems are socketed into this instance, so only this copy carries them.
-    // A gem's mark needs the card's target: on a card with none it would set
-    // the player's own tile alight, so there it does nothing.
-    for (const gemId of gemsOf(card)) {
-      for (const effect of gemDef(gemId).effects) {
-        if (isAura(effect) && !target) continue;
-        resolveEffect(game, effect, play);
-      }
+  // Gems are socketed into this instance, so only this copy carries them.
+  // A gem's mark needs the card's target: on a card with none it would set
+  // the player's own tile alight, so there it does nothing.
+  const once = [
+    ...def.effects,
+    ...gemsOf(card).flatMap((gemId) => gemDef(gemId).effects).filter((effect) => target || !isAura(effect)),
+  ];
+  const effects = times > 1 ? [...once, ...once] : once;
+  carryOut(game, { effects, target, range: def.range, x: spent, damageMul: mods.damage, blockMul: mods.block });
+  return true;
+}
+
+/* A card's effects, in order — stopping wherever the player has cards to
+   choose to discard. What is left waits in `state.paused` until he has, so
+   "discard 2, then draw 2" draws after the choice, not under it. */
+function carryOut(game: Game, card: PausedCard): void {
+  const { state } = game;
+  const { effects, ...rest } = card;
+  const play: Play = { actor: player(state), ...rest };
+  for (let i = 0; i < effects.length; i += 1) {
+    resolveEffect(game, effects[i]!, play);
+    if (discardsDue(state)) {
+      // `play.target` may have moved with a creature pulled or pushed.
+      state.paused = { ...card, target: play.target, effects: effects.slice(i + 1) };
+      return;
     }
   }
   fire(game, 'cardPlayed');
-  return true;
+}
+
+/** The choice is made: the card that was waiting on it, if any, goes on. */
+function resumeCard(game: Game): void {
+  const { state } = game;
+  const card = state.paused;
+  if (!card) return;
+  state.paused = null;
+  carryOut(game, card);
 }
 
 /* ------------------------------ movement -------------------------------- */
@@ -1744,6 +1819,7 @@ export function enterFloor(game: Game, floor: number): void {
   state.later = state.later.filter((entry) => state.entities.some((entity) => entity.id === entry.actorId));
   state.trails = state.trails.filter((trail) => state.entities.some((entity) => entity.id === trail.actorId));
   state.queue = [];
+  state.paused = null;
   state.descending = false;
 }
 
@@ -2054,10 +2130,13 @@ function resolveEnemy(game: Game, next: QueuedAction): void {
 /** Returns true once the run is over, either way. */
 /* ------------------------------ shops ----------------------------------- */
 
-/** Play holds while a reward is being chosen, the shop is open, or an ally
- *  is acting at the player's command. */
+/** Are there cards he must choose to discard, or a card waiting on that? */
+const choosing = (state: GameState): boolean => discardsDue(state) > 0 || !!state.paused;
+
+/** Play holds while a reward is being chosen, the shop is open, cards are
+ *  to be discarded, or an ally is acting at the player's command. */
 const holding = (state: GameState): boolean =>
-  !!state.activeReward || state.shopOpen || (state.phase === 'player' && state.queue.length > 0);
+  !!state.activeReward || state.shopOpen || choosing(state) || (state.phase === 'player' && state.queue.length > 0);
 
 /** The shop on this tile, if there is one. */
 export const shopAt = (state: GameState, cell: Cell): Shop | undefined =>
@@ -2374,13 +2453,18 @@ export function tick(game: Game, dt: number): void {
   );
 
   // He stepped onto a portal: down to the next floor, or out of the last.
-  if (state.descending) {
+  // Not before he has paid what he owes: a card that leaps and then
+  // discards is settled on this floor.
+  if (state.descending && !(state.phase === 'player' && choosing(state))) {
     descend(game);
     return;
   }
 
   trackProgress(game);
   if (checkEnding(game)) return;
+  // A tile under him took the cards he was choosing among: nothing is left
+  // to choose, so the card waiting on it goes on.
+  if (state.phase === 'player' && state.paused && !discardsDue(state)) resumeCard(game);
   if (isBusy(state)) return;
 
   if (state.phase === 'enemy') {

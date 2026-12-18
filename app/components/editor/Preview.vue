@@ -77,7 +77,7 @@ const marks = computed(() => {
   const values = card.value ? cardSample.value : { ...SAMPLE, block: 0, energy: 0, hand: 0 };
   return effects.map((effect) => {
     const rounds = amountOf(effect.rounds, values);
-    const fix = (list: typeof effect.effects = []) => list.map((tile) => ({ kind: tile.kind, amount: amountOf(tile.amount, values) }));
+    const fix = (list: typeof effect.effects = []) => list.map((tile) => ({ ...tile, amount: amountOf(tile.amount, values) }));
     const text = describeMark(fix(effect.effects), fix(effect.enter), fix(effect.exit));
     const type = props.content.auras.find((item) => item.id === effect.type);
     return { colour: type?.look.colour ?? '#ffffff', text: `${type ? `${type.name}: ` : ''}${text} · ${rounds} round${rounds === 1 ? '' : 's'}` };
@@ -92,7 +92,7 @@ const bursts = computed(() => {
     const who = effect.affects === 'foes' ? 'every foe' : effect.affects === 'friends' ? 'your side' : 'everyone — friends too';
     const inner = effect.effects.map((tile) => (isLater(tile)
       ? describeEffect(tile)
-      : describeTileEffect({ kind: tile.kind, amount: amountOf(tile.amount, values) })));
+      : describeTileEffect({ ...tile, amount: amountOf(tile.amount, values) })));
     return {
       colour: effect.colour,
       text: `Radius ${effect.radius}, ${who}: ${inner.join(', ')}`,

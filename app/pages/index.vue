@@ -283,7 +283,7 @@ const energyCells = computed(() => {
             v-if="store.view.hand.length"
             class="end px-button is-quiet"
             type="button"
-            :disabled="store.view.phase !== 'player' || store.view.busy"
+            :disabled="store.view.phase !== 'player' || store.view.busy || store.view.mustDiscard > 0"
             @click="store.discardAll()"
           >
             DISCARD ALL: +{{ store.view.handMovement }} MOVE
@@ -300,7 +300,7 @@ const energyCells = computed(() => {
           <button
             class="end px-button is-yellow"
             type="button"
-            :disabled="store.view.phase !== 'player' || store.view.busy"
+            :disabled="store.view.phase !== 'player' || store.view.busy || store.view.mustDiscard > 0"
             @click="store.endPhase()"
           >
             END PHASE

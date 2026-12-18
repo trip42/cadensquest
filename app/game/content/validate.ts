@@ -254,7 +254,8 @@ function crossCheck(content: Content): ContentIssue[] {
   /* What names an aura type names one that exists — and only what is about
      one: Prolong and Pulse, an `auras` amount, a boon or talisman modifier
      of an aura stat. Walks everything, however deep: a Later, a burst, a
-     trail's mark, a mark's enter and exit. */
+     trail's mark, a mark's enter and exit. On the way, `random` goes on
+     Discard and nothing else. */
   const checkAuraNames = (file: ContentFile, id: string, value: unknown, field: string): void => {
     if (Array.isArray(value)) {
       value.forEach((item, i) => checkAuraNames(file, id, item, `${field}[${i}]`));
@@ -271,6 +272,9 @@ function crossCheck(content: Content): ContentIssue[] {
       error(file, id, `${what} needs an aura type: which aura it is about`, `${field}.aura`);
     } else if (wants === false && item.aura) {
       error(file, id, 'only Prolong, Pulse, counting aura tiles and the aura stats name an aura', `${field}.aura`);
+    }
+    if ((item as { random?: boolean }).random !== undefined && item.kind !== 'discard') {
+      error(file, id, 'only Discard can be at random', `${field}.random`);
     }
     if (item.aura && !auraTypes.has(item.aura)) error(file, id, `"${item.aura}" is not an aura type`, `${field}.aura`);
     for (const [key, inner] of Object.entries(value)) {
